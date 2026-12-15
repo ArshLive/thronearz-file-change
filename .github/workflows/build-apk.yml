@@ -12,13 +12,8 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Locate Android project root
-        run: |
-          if [ ! -f "gradlew" ] && [ -d "thronearz-file-change" ]; then
-            cp -rn thronearz-file-change/* . || true
-            cp -rn thronearz-file-change/.[!.]* . 2>/dev/null || true
-          fi
-          ls -la
+      - name: Ensure .env.example exists
+        run: touch .env.example
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
