@@ -1,0 +1,6 @@
+{
+  "name": "ThroneArz File Change",
+  "description": "100% client-side PDF, image, office document, and MP3 media converter suite.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

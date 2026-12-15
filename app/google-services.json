@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "316627840016",
+    "project_id": "gen-lang-client-0041919446",
+    "storage_bucket": "gen-lang-client-0041919446.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:316627840016:android:3aa303210c0e2e761c2e95",
+        "android_client_info": {
+          "package_name": "com.aistudio.thronearzfilechange.mpxqzt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCz9os2oUf2APBH0A9vKYoItrAybj6M7ks"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

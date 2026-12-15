@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <title>ThroneArz File Change</title>
+  <meta id="metaAppName" name="application-name" content="ThroneArz File Change" />
+  <meta id="metaAppleTitle" name="apple-mobile-web-app-title" content="ThroneArz File Change" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta id="metaThemeColor" name="theme-color" content="#4f46e5" />
+  <link id="appFaviconPrimary" rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link id="appFaviconShortcut" rel="shortcut icon" type="image/png" href="icon-192.png" />
+  <link id="appAppleTouchIcon" rel="apple-touch-icon" sizes="180x180" href="icon-192.png" />
+  <link id="appWebManifest" rel="manifest" href="manifest.json" />
+
+  <!-- Google Fonts for Live Theme Customizer -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+    try {
+      const savedMode = localStorage.getItem('thronearz_theme_mode_v1');
+      const savedRaw = localStorage.getItem('thronearz_config_v1');
+      const parsedCfg = savedRaw ? JSON.parse(savedRaw) : null;
+      const mode = (parsedCfg && (parsedCfg.themeMode === 'dark' || parsedCfg.themeMode === 'light'))
+        ? parsedCfg.themeMode
+        : savedMode;
+      if (mode === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.style.colorScheme = 'dark';
+      }
+      if (parsedCfg && typeof parsedCfg.appName === 'string' && parsedCfg.appName.trim()) {
+        document.title = parsedCfg.appName.trim();
+      }
+      if (parsedCfg && typeof parsedCfg.logoUrl === 'string' && parsedCfg.logoUrl.trim()) {
+        const iconUrl = parsedCfg.logoUrl.trim();
+        document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]').forEach((el) => {
+          el.setAttribute('href', iconUrl);
+        });
+      }
+    } catch (e) {}
+  </script>
+
+  <!-- Client-Side Processing Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header id="appHeader" class="app-header sticky top-0 z-40 border-b">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <button id="brandHomeBtn" type="button" class="flex items-center gap-2.5 sm:gap-3 text-left focus:outline-none min-w-0 flex-1">
+        <div id="brandLogoWrap" class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden shadow-sm border" style="background-color: #000000; border-color: var(--color-border);">
+          <img id="brandLogoImg" src="brand-logo.png" alt="ThroneArz File Change Logo" class="w-full h-full object-cover" />
+          <svg id="brandLogoDefault" class="hidden w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+          </svg>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h1 id="headerAppName" class="text-sm sm:text-lg font-extrabold tracking-tight truncate">ThroneArz File Change</h1>
+          <p id="headerTagline" class="text-[11px] sm:text-xs truncate" style="color: var(--color-muted);">Fast, Free &amp; 100% Client-Side File Suite</p>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span class="hidden md:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold badge-accent">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Local &amp; Private
+        </span>
+        <button
+          id="historyOpenBtn"
+          type="button"
+          aria-label="Open file history"
+          class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition hover:opacity-90 min-h-[40px]"
+          style="border-color: var(--color-border); background-color: var(--color-bg); color: var(--color-text);"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>History</span>
+          <span id="historyCountBadge" class="hidden inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-extrabold text-white" style="background-color: var(--color-primary);">0</span>
+        </button>
+        <div id="adminSessionBar" class="hidden items-center gap-1.5">
+          <button id="adminQuickOpenBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold btn-primary">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+            </svg>
+            Customize
+          </button>
+          <button id="adminBarLogoutBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold text-rose-500 hover:bg-rose-500/10" style="border-color: var(--color-border);" title="Logout Admin">
+            Logout
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main id="appMain" class="app-main max-w-6xl w-full mx-auto px-4 pt-5 pb-10 sm:py-8">
+
+    <!-- Home Dashboard View -->
+    <section id="homeView" class="home-view">
+      <!-- Hero Banner & Search Controls (normal flow, never overlapping cards) -->
+      <div class="app-surface hero-banner p-5 sm:p-8">
+        <div class="hero-bg-decor">
+          <div class="absolute -right-12 -top-12 w-44 h-44 rounded-full opacity-15" style="background: radial-gradient(circle, var(--color-primary), transparent 70%);"></div>
+          <div class="absolute -left-10 -bottom-14 w-40 h-40 rounded-full opacity-15" style="background: radial-gradient(circle, var(--color-secondary), transparent 70%);"></div>
+        </div>
+
+        <div class="hero-content max-w-3xl space-y-3">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold badge-secondary">
+            <span>Zero Uploads • Instant Mobile Downloads</span>
+          </div>
+          <h2 id="heroTitle" class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+            Convert, Compress &amp; Edit Files Privately on Your Device
+          </h2>
+          <p id="heroSubtitle" class="text-sm sm:text-base leading-relaxed" style="color: var(--color-muted);">
+            Process PDFs, hit exact KB targets for exam uploads, convert spreadsheets &amp; notes to Word/PDF, and extract 192kbps MP3 audio — no signup, no servers.
+          </p>
+
+          <!-- Direct Android APK Download & Web App Install Actions -->
+          <div id="heroInstallActions" class="pt-1 flex flex-wrap items-center gap-2.5">
+            <a
+              id="installApkBtn"
+              href="/ThroneArz-File-Change.apk"
+              download="ThroneArz-File-Change.apk"
+              rel="noopener noreferrer"
+              class="btn-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold shadow-sm min-h-[44px] no-underline"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              <span>Install ThroneArz File Change</span>
+            </a>
+            <button
+              id="installPwaBtn"
+              type="button"
+              class="hidden inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold min-h-[44px] transition hover:opacity-90"
+              style="border-color: var(--color-border); background-color: var(--color-bg); color: var(--color-text);"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
+              </svg>
+              <span>Install Web App</span>
+            </button>
+          </div>
+
+          <!-- Search & Category Filters -->
+          <div class="pt-3 flex flex-col gap-3">
+            <div class="relative w-full">
+              <svg class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style="color: var(--color-muted);" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input id="toolSearchInput" type="search" placeholder="Search tools (e.g. Target KB, Merge PDF, MP3)..." class="app-input w-full pl-10 pr-4 py-2.5 text-sm" />
+            </div>
+
+            <div id="categoryFilterBar" class="flex flex-wrap gap-2">
+              <button data-cat="all" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition">All Tools</button>
+              <button data-cat="pdf" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition">PDF Suite</button>
+              <button data-cat="image" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Exact KB &amp; Image</button>
+              <button data-cat="office" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Office &amp; Docs</button>
+              <button data-cat="media" class="cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Media &amp; Audio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Remote Advertisement Banner (Home screen only) -->
+      <section id="remoteAdBanner" class="ad-banner-wrap hidden" aria-label="Sponsored advertisement">
+        <div
+          id="remoteAdCard"
+          role="link"
+          tabindex="0"
+          class="app-surface ad-banner-card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5 sm:gap-4 cursor-pointer"
+        >
+          <div id="remoteAdMediaWrap" class="ad-media-wrap w-full sm:w-44 md:w-52 h-36 sm:h-28 rounded-xl overflow-hidden shrink-0 relative flex items-center justify-center">
+            <img
+              id="remoteAdImg"
+              alt="MANSOORI VLOG"
+              class="w-full h-full object-cover"
+              loading="eager"
+            />
+            <video
+              id="remoteAdVideo"
+              class="hidden w-full h-full object-cover"
+              autoplay
+              muted
+              loop
+              playsinline
+              preload="metadata"
+            ></video>
+            <div id="remoteAdMediaFallback" class="hidden w-full h-full flex flex-col items-center justify-center gap-1 px-3 text-center">
+              <span class="text-xs font-extrabold tracking-wide" style="color: var(--color-primary);">MANSOORI VLOG</span>
+              <span class="text-[11px]" style="color: var(--color-muted);">Heritage &amp; Travel Stories</span>
+            </div>
+          </div>
+
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="remoteAdBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider badge-accent">Sponsored</span>
+            </div>
+            <h3 id="remoteAdTitle" class="text-base sm:text-lg font-extrabold leading-snug truncate">MANSOORI VLOG</h3>
+            <p id="remoteAdSubtitle" class="text-xs sm:text-sm leading-relaxed line-clamp-2" style="color: var(--color-muted);">MY VLOG • Explore Heritage &amp; Travel Stories</p>
+          </div>
+
+          <div class="shrink-0 flex sm:flex-col items-stretch sm:items-end justify-end">
+            <button id="remoteAdCtaBtn" type="button" class="btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold min-h-[44px] w-full sm:w-auto whitespace-nowrap">
+              <span id="remoteAdCtaText">Visit Vlog</span>
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-4.5-6H21m0 0v7.5m0-7.5l-9 9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tool Cards Grid -->
+      <div id="toolsGrid" class="tools-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <div id="emptyToolsState" class="hidden app-surface p-8 text-center">
+        <p class="text-sm font-semibold">No matching tools found.</p>
+        <p class="text-xs mt-1" style="color: var(--color-muted);">Try another keyword or clear your search filter.</p>
+      </div>
+    </section>
+
+    <!-- Active Tool Workspace View -->
+    <section id="toolWorkspaceView" class="hidden space-y-4 animate-panel">
+      <div class="flex items-center justify-between gap-3">
+        <button id="backToToolsBtn" type="button" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold app-surface hover:opacity-90">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+          All Tools
+        </button>
+        <span id="workspaceCategoryBadge" class="px-3 py-1 rounded-full text-xs font-bold badge-accent"></span>
+      </div>
+
+      <div class="app-surface p-4 sm:p-6">
+        <div class="flex items-start gap-3 pb-4 mb-5 border-b" style="border-color: var(--color-border);">
+          <div id="workspaceIcon" class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0"></div>
+          <div class="min-w-0">
+            <h2 id="workspaceTitle" class="text-lg sm:text-2xl font-extrabold"></h2>
+            <p id="workspaceDesc" class="text-xs sm:text-sm mt-0.5" style="color: var(--color-muted);"></p>
+          </div>
+        </div>
+
+        <!-- Dynamic Tool Content Injected Here -->
+        <div id="toolWorkspaceBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer id="appFooter" class="app-footer shrink-0 border-t mt-8" style="border-color: var(--color-border); background-color: var(--color-surface);">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-start sm:items-center justify-between gap-3 text-xs" style="color: var(--color-muted);">
+      <div id="footerBrandingBlock" class="min-w-0 flex-1 space-y-1">
+        <p id="footerOwnerLine" class="font-bold tracking-tight" style="color: var(--color-text);">Owner MOHD ARSHAD.</p>
+        <p id="footerText" class="leading-relaxed min-w-0">ThroneArz File Change 100% Client-Side File Tools. Files never leave your device.</p>
+        <p id="footerCopyrightLine" class="text-[11px] opacity-85">© 2027 ThroneArz File Change. All rights reserved.</p>
+      </div>
+      <button id="footerSettingsTrigger" type="button" aria-label="Appearance settings" title="Settings" class="p-2 rounded-lg shrink-0 opacity-40 hover:opacity-100 transition focus:outline-none">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toastContainer" class="app-toast-container fixed bottom-5 left-1/2 -translate-x-1/2 pointer-events-none flex flex-col gap-2 items-center w-full max-w-sm px-4"></div>
+
+  <!-- Hidden Admin Login Modal -->
+  <div id="adminLoginModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="app-surface w-full max-w-sm p-6 space-y-4 animate-panel">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Workspace Access</h3>
+        <button id="closeAdminLoginBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-500/10" aria-label="Close modal">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <form id="adminLoginForm" class="space-y-3" autocomplete="off">
+        <div>
+          <label for="adminIdInput" class="block text-xs font-semibold mb-1">Access ID</label>
+          <input id="adminIdInput" type="text" required autocomplete="off" placeholder="Enter ID" class="app-input w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label for="adminPassInput" class="block text-xs font-semibold mb-1">Passcode</label>
+          <input id="adminPassInput" type="password" required autocomplete="off" placeholder="Enter passcode" class="app-input w-full px-3.5 py-2.5 text-sm" />
+        </div>
+        <p id="adminLoginError" class="hidden text-xs font-semibold text-rose-500">Invalid credentials. Please try again.</p>
+        <button type="submit" class="btn-primary w-full py-2.5 text-sm font-bold">Unlock Customizer</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Live Theme & Workspace Customizer Drawer -->
+  <div id="adminDrawerBackdrop" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end">
+    <aside class="app-surface w-full max-w-md h-full rounded-none sm:rounded-l-2xl flex flex-col overflow-hidden animate-panel">
+      <div class="px-5 py-4 border-b flex items-center justify-between shrink-0" style="border-color: var(--color-border);">
+        <div>
+          <h3 class="text-base font-extrabold">Live Theme &amp; App Customizer</h3>
+          <p class="text-xs" style="color: var(--color-muted);">Changes apply live &amp; persist locally</p>
+        </div>
+        <button id="closeAdminDrawerBtn" type="button" class="p-2 rounded-lg hover:bg-slate-500/10" aria-label="Close drawer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-6 text-sm">
+        <!-- Theme Mode (Admin Only) -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Theme Mode</label>
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Theme mode">
+            <button id="cfgModeLightBtn" type="button" data-theme-mode="light" class="theme-mode-btn flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition" style="border-color: var(--color-border);">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+              </svg>
+              <span>Light Mode</span>
+            </button>
+            <button id="cfgModeDarkBtn" type="button" data-theme-mode="dark" class="theme-mode-btn flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition" style="border-color: var(--color-border);">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+              </svg>
+              <span>Dark Mode</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Network Mode (Admin Only) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Network Mode</label>
+            <span id="cfgNetworkModeStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold badge-accent">
+              <span id="cfgNetworkModeDot" class="w-2 h-2 rounded-full bg-indigo-500"></span>
+              <span id="cfgNetworkModeStatusText">Internet Required</span>
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-2" role="group" aria-label="Network mode">
+            <button id="cfgNetOnlineBtn" type="button" data-network-mode="online-only" class="network-mode-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-bold transition" style="border-color: var(--color-border);">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z" />
+              </svg>
+              <span>Internet Required</span>
+            </button>
+            <button id="cfgNetOfflineBtn" type="button" data-network-mode="offline-allowed" class="network-mode-btn flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-bold transition" style="border-color: var(--color-border);">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Offline Allowed</span>
+            </button>
+          </div>
+          <p id="cfgNetworkModeHint" class="text-[11px] leading-relaxed" style="color: var(--color-muted);">
+            Active: Internet Required — enforces live internet connection.
+          </p>
+        </div>
+
+        <!-- Admin Credentials (Admin Only) -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Admin Credentials</label>
+          <form id="adminCredsForm" class="space-y-3 p-3 rounded-xl border" style="border-color: var(--color-border); background-color: var(--color-bg);" autocomplete="off">
+            <div>
+              <label for="cfgAdminNewId" class="block text-xs font-medium mb-1">Login ID</label>
+              <input id="cfgAdminNewId" type="text" required autocomplete="off" placeholder="Enter login ID" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="cfgAdminNewPass" class="block text-xs font-medium mb-1">New Password</label>
+              <input id="cfgAdminNewPass" type="password" autocomplete="new-password" placeholder="Leave blank to keep current password" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="cfgAdminVerifyCode" class="block text-xs font-medium mb-1">Verification Code</label>
+              <input id="cfgAdminVerifyCode" type="password" autocomplete="off" placeholder="Required only when changing password" class="app-input w-full px-3 py-2 text-sm" />
+              <p class="text-[11px] mt-1 leading-relaxed" style="color: var(--color-muted);">
+                Update Login ID alone anytime. A valid verification code is strictly required to change the password.
+              </p>
+            </div>
+            <p id="cfgAdminCredsMsg" class="hidden text-xs font-semibold leading-relaxed" role="alert"></p>
+            <button id="cfgAdminCredsSaveBtn" type="submit" class="btn-primary w-full py-2 text-xs font-bold">Save Credentials</button>
+          </form>
+        </div>
+
+        <!-- Web / Browser AI Settings (Admin Only) -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Web / Browser AI Settings</label>
+          <form id="webAiConfigForm" class="space-y-3 p-3 rounded-xl border" style="border-color: var(--color-border); background-color: var(--color-bg);" autocomplete="off">
+            <div>
+              <label for="cfgWebAiEndpoint" class="block text-xs font-medium mb-1">Backend Proxy Endpoint (Recommended)</label>
+              <input id="cfgWebAiEndpoint" type="text" inputmode="url" autocomplete="off" placeholder="https://convertsite.sparkleronline.workers.dev" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="cfgWebAiApiKey" class="block text-xs font-medium mb-1">Gemini API Key (Local / Private Browser Only)</label>
+              <input id="cfgWebAiApiKey" type="password" autocomplete="new-password" placeholder="Optional fallback when no proxy endpoint is set" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="cfgWebAiModel" class="block text-xs font-medium mb-1">Web Gemini Model</label>
+              <select id="cfgWebAiModel" class="app-input w-full px-3 py-2 text-sm">
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended)</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (Higher Quality)</option>
+              </select>
+            </div>
+            <p class="text-[11px] leading-relaxed" style="color: var(--color-muted);">
+              Android uses Firebase AI Logic automatically. On public websites, use a server proxy endpoint above (or in <code class="font-mono">web-ai-config.js</code>) instead of embedding secret API keys in client-side JS.
+            </p>
+            <p id="cfgWebAiMsg" class="hidden text-xs font-semibold leading-relaxed" role="alert"></p>
+            <div class="flex items-center gap-2">
+              <button id="cfgWebAiSaveBtn" type="submit" class="btn-primary flex-1 py-2 text-xs font-bold">Save Web AI</button>
+              <button id="cfgWebAiClearBtn" type="button" class="px-3 py-2 rounded-xl border text-xs font-bold text-rose-500" style="border-color: var(--color-border); background-color: var(--color-surface);">Clear</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 1-Click Theme Presets -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">1-Click Theme Presets</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-preset="indigo" class="preset-btn px-3 py-2 rounded-xl border text-xs font-semibold text-left hover:border-indigo-500" style="border-color: var(--color-border);">Indigo Clean</button>
+            <button type="button" data-preset="ocean" class="preset-btn px-3 py-2 rounded-xl border text-xs font-semibold text-left hover:border-sky-500" style="border-color: var(--color-border);">Ocean Sky</button>
+            <button type="button" data-preset="emerald" class="preset-btn px-3 py-2 rounded-xl border text-xs font-semibold text-left hover:border-emerald-500" style="border-color: var(--color-border);">Emerald Clean</button>
+            <button type="button" data-preset="sunset" class="preset-btn px-3 py-2 rounded-xl border text-xs font-semibold text-left hover:border-rose-500" style="border-color: var(--color-border);">Sunset Coral</button>
+          </div>
+        </div>
+
+        <!-- Branding & Copy -->
+        <div class="space-y-3">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Branding &amp; Copy</label>
+          <div>
+            <span class="block text-xs font-medium mb-1">App Name</span>
+            <input id="cfgAppName" type="text" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Tagline</span>
+            <input id="cfgTagline" type="text" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Hero Title</span>
+            <input id="cfgHeroTitle" type="text" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Hero Subtitle</span>
+            <textarea id="cfgHeroSubtitle" rows="2" class="app-input w-full px-3 py-2 text-sm"></textarea>
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Footer Text</span>
+            <input id="cfgFooterText" type="text" class="app-input w-full px-3 py-2 text-sm" />
+            <p class="text-[11px] mt-1 leading-relaxed" style="color: var(--color-muted);">
+              Note: <strong style="color: var(--color-text);">Owner MOHD ARSHAD.</strong> is permanently locked in the footer and cannot be removed or overwritten.
+            </p>
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Android APK Download URL (Website Button)</span>
+            <input id="cfgAndroidApkUrl" type="text" inputmode="url" placeholder="/ThroneArz-File-Change.apk" class="app-input w-full px-3 py-2 text-sm" />
+            <p class="text-[11px] mt-1 leading-relaxed" style="color: var(--color-muted);">
+              Default can also be set in <code class="font-mono">web-ai-config.js</code> (<code class="font-mono">androidApkUrl</code>). Leave empty to hide the website APK download button.
+            </p>
+          </div>
+        </div>
+
+        <!-- Custom Logo -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Custom Logo</label>
+          <input id="cfgLogoUrl" type="url" placeholder="Paste Logo URL (https://...)" class="app-input w-full px-3 py-2 text-sm" />
+          <div class="flex items-center gap-2">
+            <label class="flex-1 text-center px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color: var(--color-border);">
+              Upload Logo Image
+              <input id="cfgLogoUpload" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button id="cfgLogoClear" type="button" class="px-3 py-2 rounded-xl border text-xs font-semibold text-rose-500" style="border-color: var(--color-border);">Clear</button>
+          </div>
+          <p class="text-[11px] leading-relaxed px-3 py-2 rounded-xl border" style="color: var(--color-muted); border-color: var(--color-border); background-color: var(--color-bg);">
+            Note: After changing the App Name or Custom Logo, re-add or reinstall the app to your phone’s Home Screen to apply the new launcher icon and name.
+          </p>
+        </div>
+
+        <!-- Colors -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Theme Colors</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl border" style="border-color: var(--color-border);">
+              <span class="text-xs font-medium">Primary</span>
+              <input id="cfgColorPrimary" type="color" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl border" style="border-color: var(--color-border);">
+              <span class="text-xs font-medium">Secondary</span>
+              <input id="cfgColorSecondary" type="color" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl border" style="border-color: var(--color-border);">
+              <span class="text-xs font-medium">Background</span>
+              <input id="cfgColorBg" type="color" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl border" style="border-color: var(--color-border);">
+              <span class="text-xs font-medium">Card Surface</span>
+              <input id="cfgColorSurface" type="color" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+            <label class="flex items-center justify-between gap-2 p-2 rounded-xl border col-span-2" style="border-color: var(--color-border);">
+              <span class="text-xs font-medium">Text Color</span>
+              <input id="cfgColorText" type="color" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Typography, Radius & Shadow -->
+        <div class="space-y-3">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Typography &amp; Surface</label>
+          <div>
+            <span class="block text-xs font-medium mb-1">Font Family</span>
+            <select id="cfgFontFamily" class="app-input w-full px-3 py-2 text-sm">
+              <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+              <option value="Inter">Inter</option>
+              <option value="Poppins">Poppins</option>
+              <option value="Roboto">Roboto</option>
+              <option value="Outfit">Outfit</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs font-medium mb-1">
+              <span>Border Radius</span>
+              <span id="cfgRadiusVal">16px</span>
+            </div>
+            <input id="cfgBorderRadius" type="range" min="4" max="28" step="2" class="w-full accent-indigo-600" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Card Shadow Intensity</span>
+            <select id="cfgShadowLevel" class="app-input w-full px-3 py-2 text-sm">
+              <option value="none">None (Flat)</option>
+              <option value="soft">Soft</option>
+              <option value="medium">Medium</option>
+              <option value="strong">Elevated</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tool Toggles -->
+        <div class="space-y-2">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Enable / Disable Tools</label>
+          <div id="cfgToolsToggleList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="p-4 border-t flex items-center gap-2 shrink-0" style="border-color: var(--color-border);">
+        <button id="cfgResetBtn" type="button" class="flex-1 py-2.5 rounded-xl border text-xs font-bold text-amber-600 hover:bg-amber-500/10" style="border-color: var(--color-border);">Reset Defaults</button>
+        <button id="cfgLogoutBtn" type="button" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition">Logout</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Non-Bypassable Offline Gate Overlay -->
+  <div id="offlineGateOverlay" class="offline-gate-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="offlineGateTitle">
+    <div class="offline-gate-card app-surface">
+      <div class="offline-gate-icon" aria-hidden="true">
+        <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18M8.111 8.111A8.969 8.969 0 0112 7.5c2.99 0 5.647 1.46 7.285 3.707M5.06 11.207A12.944 12.944 0 0112 9c1.09 0 2.14.134 3.144.386M8.53 14.53a5.974 5.974 0 013.47-1.03c1.084 0 2.101.287 2.98.79M12 18.5h.01" />
+        </svg>
+      </div>
+      <h2 id="offlineGateTitle" class="offline-gate-title">Active Internet Connection Required</h2>
+      <p class="offline-gate-desc">
+        ThroneArz File Change requires a live internet connection to run. Connect to Wi-Fi or mobile data to access and use all tools.
+      </p>
+      <div id="offlineStatusPill" class="offline-status-pill">
+        <span class="offline-status-dot"></span>
+        <span id="offlineStatusText">No active internet connection detected.</span>
+      </div>
+      <button id="retryConnectionBtn" type="button" class="offline-retry-btn btn-primary">
+        Retry Connection
+      </button>
+    </div>
+  </div>
+
+  <!-- History & Local Storage Drawer -->
+  <div id="historyDrawerBackdrop" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end">
+    <aside class="app-surface w-full max-w-lg h-full rounded-none sm:rounded-l-2xl flex flex-col overflow-hidden animate-panel" role="dialog" aria-modal="true" aria-labelledby="historyDrawerTitle">
+      <div class="px-5 py-4 border-b flex items-center justify-between shrink-0" style="border-color: var(--color-border);">
+        <div>
+          <h3 id="historyDrawerTitle" class="text-base font-extrabold">File History</h3>
+          <p class="text-xs" style="color: var(--color-muted);">Generated &amp; downloaded files saved on this device</p>
+        </div>
+        <button id="closeHistoryDrawerBtn" type="button" class="p-2 rounded-lg hover:bg-slate-500/10 min-w-[40px] min-h-[40px] flex items-center justify-center" aria-label="Close history">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+        <!-- Storage Usage Indicator -->
+        <div class="p-3.5 rounded-xl border space-y-2.5" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Storage Usage (History + Cache)</span>
+            <div class="flex items-center gap-1.5">
+              <span id="historyStorageWarnBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-500">High Usage</span>
+              <span id="historyStorageTotal" class="text-sm font-extrabold" style="color: var(--color-primary);">0 KB</span>
+            </div>
+          </div>
+          <div class="w-full h-2 rounded-full overflow-hidden" style="background-color: var(--color-border);">
+            <div id="historyStorageBar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background-color: var(--color-primary);"></div>
+          </div>
+          <p id="historyStorageBreakdown" class="text-[11px] font-medium" style="color: var(--color-muted);">
+            Saved files (0): 0 KB • Cache &amp; storage: 0 KB
+          </p>
+          <p class="text-[11px] leading-relaxed pt-1 border-t" style="border-color: var(--color-border); color: var(--color-muted);">
+            Saved files stay available locally on your device until browser/app storage or cache is cleared.
+          </p>
+        </div>
+
+        <!-- History Empty State -->
+        <div id="historyEmptyState" class="p-8 rounded-xl border text-center space-y-2" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="w-11 h-11 rounded-xl mx-auto flex items-center justify-center badge-accent">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <p class="text-sm font-bold">No saved files yet</p>
+          <p class="text-xs" style="color: var(--color-muted);">Files you convert or download in any tool will appear here for quick reading, sharing, or re-downloading.</p>
+        </div>
+
+        <!-- History Items List -->
+        <div id="historyItemsList" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Clear History & App Cache Footer -->
+      <div class="p-4 border-t space-y-2.5 shrink-0" style="border-color: var(--color-border);">
+        <div id="historyClearConfirmBox" class="hidden p-3 rounded-xl border border-rose-500/40 bg-rose-500/10 space-y-2.5">
+          <p class="text-xs font-bold text-rose-500 leading-relaxed">
+            Clear all saved History files and app cache? This cannot be undone.
+          </p>
+          <div class="flex items-center gap-2">
+            <button id="historyClearCancelBtn" type="button" class="flex-1 py-2 rounded-xl border text-xs font-bold" style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-text);">
+              Cancel
+            </button>
+            <button id="historyClearConfirmBtn" type="button" class="flex-1 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition">
+              Yes, Clear All
+            </button>
+          </div>
+        </div>
+
+        <button id="historyClearAllBtn" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold bg-rose-600 text-white hover:bg-rose-700 transition min-h-[44px]">
+          Clear History &amp; App Cache
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Built-in File Preview / Reader Modal -->
+  <div id="historyPreviewModal" class="hidden history-preview-overlay">
+    <div class="history-preview-dialog" role="dialog" aria-modal="true" aria-labelledby="historyPreviewTitle">
+      <div class="px-3 sm:px-4 py-2.5 sm:py-3 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: var(--color-border); background-color: var(--color-surface);">
+        <div class="min-w-0 flex-1">
+          <h4 id="historyPreviewTitle" class="text-sm sm:text-base font-extrabold truncate">File Preview</h4>
+          <p id="historyPreviewMeta" class="text-[11px] truncate" style="color: var(--color-muted);"></p>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            id="historyPreviewExternalBtn"
+            type="button"
+            title="Open in External Viewer"
+            aria-label="Open in External Viewer"
+            class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold min-w-[40px] min-h-[40px] transition hover:opacity-85"
+            style="border-color: var(--color-border); background-color: var(--color-bg); color: var(--color-text);"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-4.5-6H21m0 0v7.5m0-7.5l-9 9" />
+            </svg>
+            <span class="hidden sm:inline">Open</span>
+          </button>
+
+          <button
+            id="historyPreviewShareBtn"
+            type="button"
+            title="Share File"
+            aria-label="Share File"
+            class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold min-w-[40px] min-h-[40px] transition hover:opacity-85"
+            style="border-color: var(--color-border); background-color: var(--color-bg); color: var(--color-text);"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+            </svg>
+            <span class="hidden sm:inline">Share</span>
+          </button>
+
+          <button
+            id="historyPreviewDownloadBtn"
+            type="button"
+            title="Download File"
+            aria-label="Download File"
+            class="btn-primary inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-xs font-bold min-w-[40px] min-h-[40px]"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+            </svg>
+            <span class="hidden sm:inline">Download</span>
+          </button>
+
+          <button
+            id="closeHistoryPreviewBtn"
+            type="button"
+            title="Close Preview"
+            aria-label="Close preview"
+            class="p-2 rounded-xl border hover:bg-slate-500/10 min-w-[40px] min-h-[40px] flex items-center justify-center shrink-0"
+            style="border-color: var(--color-border);"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="historyPreviewBody" class="history-preview-body"></div>
+    </div>
+  </div>
+
+  <!-- Modular Application Scripts -->
+  <script src="web-ai-config.js"></script>
+  <script src="app-core.js"></script>
+  <script src="history-manager.js"></script>
+  <script src="tools-pdf.js"></script>
+  <script src="tools-pdf-editor.js"></script>
+  <script src="tools-image.js"></script>
+  <script src="tools-office-media.js"></script>
+  <script src="tools-office-extra.js"></script>
+  <script src="tools-ai-email.js"></script>
+  <script src="tools-ai-grammar.js"></script>
+</body>
+</html>
