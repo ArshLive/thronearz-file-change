@@ -1,6 +1,6 @@
 {
   "schema": "thronearz-config-v2",
-  "exportedAt": "2026-12-18T12:00:46.123Z",
+  "exportedAt": "2026-12-18T12:17:46.033Z",
   "config": {
     "appName": "ThroneArz File Change",
     "tagline": "Fast, Free & 100% Client-Side File Suite",
@@ -9,14 +9,14 @@
     "footerText": "ThroneArz File Change 100% Client-Side File Tools. Files never leave your device.",
     "logoUrl": "",
     "androidApkUrl": null,
-    "themeMode": "dark",
+    "themeMode": "light",
     "networkMode": "online-only",
     "networkModeOverride": false,
     "primaryColor": "#4f46e5",
     "secondaryColor": "#06b6d4",
-    "bgColor": "#0b1120",
-    "surfaceColor": "#131c31",
-    "textColor": "#f1f5f9",
+    "bgColor": "#f8fafc",
+    "surfaceColor": "#ffffff",
+    "textColor": "#0f172a",
     "savedLightColors": {
       "bgColor": "#f8fafc",
       "surfaceColor": "#ffffff",
@@ -48,18 +48,18 @@
       "ppt-to-pdf": true,
       "ppt-to-word": true,
       "ppt-to-excel": true,
-      "notes-convert": false,
+      "notes-convert": true,
       "ai-email-writer": true,
       "ai-grammar-checker": true,
-      "video-to-mp3": false,
-      "pdf-page-manager": false,
-      "pdf-watermark-numbers": false,
-      "pdf-lock-unlock": false,
-      "doc-scanner": false,
-      "image-exif-converter": false,
-      "audio-trimmer": false,
-      "qr-barcode-suite": false,
-      "cv-resume-studio": false
+      "video-to-mp3": true,
+      "pdf-page-manager": true,
+      "pdf-watermark-numbers": true,
+      "pdf-lock-unlock": true,
+      "doc-scanner": true,
+      "image-exif-converter": true,
+      "audio-trimmer": true,
+      "qr-barcode-suite": true,
+      "cv-resume-studio": true
     },
     "toolOrder": [
       "img-to-pdf",
@@ -101,20 +101,7 @@
       "image-exif-converter": "New",
       "audio-trimmer": "New",
       "qr-barcode-suite": "New",
-      "cv-resume-studio": "New",
-      "img-to-pdf": "Popular",
-      "pdf-to-jpg": "Popular",
-      "compress-pdf": "Popular",
-      "smart-resize": "Popular",
-      "word-to-pdf": "New",
-      "word-to-excel": "New",
-      "word-to-ppt": "New",
-      "excel-to-pdf": "Popular",
-      "excel-to-word": "New",
-      "excel-to-ppt": "New",
-      "ppt-to-pdf": "Popular",
-      "ppt-to-word": "New",
-      "ppt-to-excel": "Popular"
+      "cv-resume-studio": "New"
     },
     "pinnedTools": [],
     "promoManager": {
@@ -133,12 +120,12 @@
       ]
     },
     "apkRelease": {
-      "latestVersion": "v1.2.0",
-      "versionLabel": "v1.2.0",
+      "latestVersion": "v1.1.0",
+      "versionLabel": "v1.1.0",
       "noticeTitle": "New Update Available",
       "releaseNotes": "Includes new PDF Page Manager, Watermark, Lock/Unlock, Document Scanner, EXIF Stripper, Audio Trimmer, Smart CV Studio, and QR/Barcode tools.",
       "updateEnabled": false,
-      "showUpdateNotice": false,
+      "showUpdateNotice": true,
       "gracePeriodDays": 5,
       "officialSiteUrl": "https://convert.unaux.com/"
     }
