@@ -1,6 +1,6 @@
 {
   "schema": "thronearz-config-v2",
-  "exportedAt": "2026-12-18T10:11:37.295Z",
+  "exportedAt": "2026-12-18T11:01:35.676Z",
   "config": {
     "appName": "ThroneArz File Change",
     "tagline": "Fast, Free & 100% Client-Side File Suite",
@@ -9,14 +9,14 @@
     "footerText": "ThroneArz File Change 100% Client-Side File Tools. Files never leave your device.",
     "logoUrl": "",
     "androidApkUrl": null,
-    "themeMode": "dark",
+    "themeMode": "light",
     "networkMode": "online-only",
     "networkModeOverride": false,
     "primaryColor": "#4f46e5",
     "secondaryColor": "#06b6d4",
-    "bgColor": "#0b1120",
-    "surfaceColor": "#131c31",
-    "textColor": "#f1f5f9",
+    "bgColor": "#f8fafc",
+    "surfaceColor": "#ffffff",
+    "textColor": "#0f172a",
     "savedLightColors": {
       "bgColor": "#f8fafc",
       "surfaceColor": "#ffffff",
@@ -53,13 +53,13 @@
       "ai-grammar-checker": true,
       "video-to-mp3": true,
       "pdf-page-manager": true,
-      "pdf-watermark-numbers": false,
-      "pdf-lock-unlock": false,
+      "pdf-watermark-numbers": true,
+      "pdf-lock-unlock": true,
       "doc-scanner": true,
       "image-exif-converter": true,
       "audio-trimmer": true,
-      "qr-barcode-suite": false,
-      "cv-resume-studio": false
+      "qr-barcode-suite": true,
+      "cv-resume-studio": true
     },
     "toolOrder": [
       "img-to-pdf",
