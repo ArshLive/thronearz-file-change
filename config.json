@@ -1,6 +1,6 @@
 {
   "schema": "thronearz-config-v2",
-  "exportedAt": "2026-12-18T11:33:46.809Z",
+  "exportedAt": "2026-12-18T11:52:26.126Z",
   "config": {
     "appName": "ThroneArz File Change",
     "tagline": "Fast, Free & 100% Client-Side File Suite",
@@ -133,12 +133,12 @@
       ]
     },
     "apkRelease": {
-      "latestVersion": "v1.1.0",
-      "versionLabel": "v1.1.0",
+      "latestVersion": "v1.2.0",
+      "versionLabel": "v1.2.0",
       "noticeTitle": "New Update Available",
       "releaseNotes": "Includes new PDF Page Manager, Watermark, Lock/Unlock, Document Scanner, EXIF Stripper, Audio Trimmer, Smart CV Studio, and QR/Barcode tools.",
-      "updateEnabled": false,
-      "showUpdateNotice": false,
+      "updateEnabled": true,
+      "showUpdateNotice": true,
       "gracePeriodDays": 5,
       "officialSiteUrl": "https://convert.unaux.com/"
     }
