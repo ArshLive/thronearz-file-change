@@ -5,6 +5,7 @@ const CORE_SHELL_ASSETS = [
   './styles.css',
   './manifest.json',
   './web-ai-config.js',
+  './update-notice-modal.js',
   './app-core.js',
   './history-manager.js',
   './brand-logo.png',

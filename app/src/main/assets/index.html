@@ -58,6 +58,10 @@
   <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -182,7 +186,71 @@
         </div>
       </div>
 
-      <!-- Remote Advertisement Banner (Home screen only) -->
+      <!-- APK Update Available Notice Banner (Android App Only) -->
+      <section id="apkUpdateNoticeBanner" class="hidden app-surface p-4 border-l-4 space-y-3" style="border-left-color: var(--color-primary);" aria-label="App Update Notice">
+        <div class="flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0 space-y-1 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider badge-accent">Update Available</span>
+                <span id="apkNoticeVersionBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold badge-secondary">v1.1.0</span>
+              </div>
+              <h3 id="apkNoticeTitle" class="text-sm sm:text-base font-extrabold leading-snug">New Android APK Update Ready</h3>
+              <p id="apkNoticeNotes" class="text-xs leading-relaxed" style="color: var(--color-muted);">Includes performance improvements and new offline client-side tools.</p>
+            </div>
+            <button id="apkNoticeDismissBtn" type="button" aria-label="Dismiss update notice" class="p-2 rounded-xl hover:bg-slate-500/10 min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0" style="color: var(--color-muted);">
+              <svg width="16" height="16" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div class="update-notice-actions-row">
+            <button
+              id="apkNoticeDownloadBtn"
+              type="button"
+              class="btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold min-h-[44px] whitespace-nowrap w-full"
+            >
+              <span id="apkNoticeBtnSpinner" class="hidden update-spinner update-spinner-light" aria-hidden="true"></span>
+              <svg id="apkNoticeBtnIcon" width="16" height="16" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+              </svg>
+              <span id="apkNoticeBtnLabel">Update</span>
+            </button>
+            <a
+              id="apkNoticeOfficialBtn"
+              href="https://convert.unaux.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Download from Official Site"
+              class="btn-primary inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-bold min-h-[44px] no-underline whitespace-nowrap w-full"
+            >
+              <svg width="16" height="16" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-4.5-6H21m0 0v7.5m0-7.5l-9 9" />
+              </svg>
+              <span>Download</span>
+            </a>
+          </div>
+        </div>
+        <div id="apkNoticeProgressBox" class="hidden p-3 rounded-xl border space-y-2" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="apkNoticeProgressSpinner" class="hidden update-spinner" aria-hidden="true"></span>
+              <span id="apkNoticeProgressStatus" class="text-xs font-bold truncate">Downloading update...</span>
+            </div>
+            <span id="apkNoticeProgressPercent" class="text-[11px] font-extrabold shrink-0 tabular-nums" style="color: var(--color-primary);"></span>
+          </div>
+          <div id="apkNoticeProgressTrack" class="update-progress-track">
+            <div id="apkNoticeProgressFill" class="update-progress-fill"></div>
+          </div>
+          <p id="apkNoticeProgressHint" class="hidden text-[11px] leading-relaxed" style="color: var(--color-muted);"></p>
+          <div id="apkNoticeErrorActions" class="hidden flex flex-wrap items-center gap-2 pt-0.5">
+            <button id="apkNoticeRetryBtn" type="button" class="btn-primary px-3 py-1.5 text-xs font-bold min-h-[44px]">Retry</button>
+            <a id="apkNoticeFallbackSiteLink" href="https://convert.unaux.com/" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl border text-xs font-bold min-h-[44px] no-underline" style="border-color: var(--color-border); color: var(--color-text);">Open Official Site</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Remote / Custom Promo Banner (Home screen only) -->
       <section id="remoteAdBanner" class="ad-banner-wrap hidden" aria-label="Sponsored advertisement">
         <div
           id="remoteAdCard"
@@ -229,9 +297,26 @@
             </button>
           </div>
         </div>
+        <div id="promoNavBar" class="hidden flex items-center justify-between gap-2 pt-2 px-1">
+          <button id="promoPrevBtn" type="button" aria-label="Previous banner" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:opacity-85" style="border-color: var(--color-border); background-color: var(--color-surface);">&larr; Prev</button>
+          <div id="promoDots" class="flex items-center gap-1.5"></div>
+          <button id="promoNextBtn" type="button" aria-label="Next banner" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:opacity-85" style="border-color: var(--color-border); background-color: var(--color-surface);">Next &rarr;</button>
+        </div>
       </section>
 
-      <!-- Tool Cards Grid -->
+      <!-- Pinned / Featured Quick Access Tools -->
+      <section id="pinnedToolsSection" class="hidden space-y-2.5" aria-label="Pinned Quick Tools">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-lg badge-accent text-xs font-extrabold">&#9733;</span>
+            <h3 class="text-sm sm:text-base font-extrabold tracking-tight">Featured &amp; Quick Pin Tools</h3>
+          </div>
+          <span class="text-[11px] font-semibold" style="color: var(--color-muted);">Quick Access</span>
+        </div>
+        <div id="pinnedToolsGrid" class="tools-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+      </section>
+
+      <!-- All Tool Cards Grid -->
       <div id="toolsGrid" class="tools-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 
       <div id="emptyToolsState" class="hidden app-surface p-8 text-center">
@@ -467,13 +552,127 @@
               Note: <strong style="color: var(--color-text);">Owner MOHD ARSHAD.</strong> is permanently locked in the footer and cannot be removed or overwritten.
             </p>
           </div>
-          <div>
-            <span class="block text-xs font-medium mb-1">Android APK Download URL (Website Button)</span>
-            <input id="cfgAndroidApkUrl" type="text" inputmode="url" placeholder="/ThroneArz-File-Change.apk" class="app-input w-full px-3 py-2 text-sm" />
-            <p class="text-[11px] mt-1 leading-relaxed" style="color: var(--color-muted);">
-              Default can also be set in <code class="font-mono">web-ai-config.js</code> (<code class="font-mono">androidApkUrl</code>). Leave empty to hide the website APK download button.
+        </div>
+
+        <!-- APK Release & Update Notice Control -->
+        <div class="space-y-3 p-3.5 rounded-xl border" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">APK Release &amp; Update Notice</label>
+            <div class="flex items-center gap-1.5">
+              <span id="cfgApkCompareStatusBadge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold badge-accent">Up to date</span>
+              <button id="cfgApkSyncNowBtn" type="button" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold hover:opacity-85 min-h-[32px]" style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-primary);">Sync Now</button>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-xl border space-y-2" style="border-color: var(--color-border); background-color: var(--color-surface);">
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="font-medium" style="color: var(--color-muted);">Current App Version:</span>
+              <strong id="cfgInstalledVersionDisplay" class="font-extrabold">v1.1.0</strong>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="cfgTestInstalledVersion" type="text" placeholder="Optional test override (e.g. v1.0.0)" class="app-input flex-1 px-2.5 py-1.5 text-xs min-h-[38px]" aria-label="Test installed version override" />
+              <button id="cfgTestInstalledVersionClearBtn" type="button" class="px-2.5 py-1.5 rounded-xl border text-xs font-bold min-h-[38px]" style="border-color: var(--color-border); background-color: var(--color-bg);">Clear</button>
+            </div>
+            <p class="text-[10px] leading-snug" style="color: var(--color-muted);">
+              Update notice &amp; lock only appear when Latest Version is newer than Current App Version and JSON Update Notice is enabled.
             </p>
           </div>
+
+          <div class="grid grid-cols-1 gap-2">
+            <label class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs font-bold cursor-pointer min-h-[44px]" style="border-color: var(--color-border); background-color: var(--color-surface);">
+              <span>Enable Update Notice (JSON Controlled)</span>
+              <input id="cfgApkUpdateEnabled" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            </label>
+            <label class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer min-h-[44px]" style="border-color: var(--color-border); background-color: var(--color-surface);">
+              <span>Show Notice (Home Banner)</span>
+              <input id="cfgShowUpdateNotice" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+            </label>
+          </div>
+
+          <div>
+            <label for="cfgAndroidApkUrl" class="block text-xs font-medium mb-1">Direct APK Download URL</label>
+            <input id="cfgAndroidApkUrl" type="text" inputmode="url" placeholder="/ThroneArz-File-Change.apk" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="cfgApkOfficialSiteUrl" class="block text-xs font-medium mb-1">Official Site URL</label>
+            <input id="cfgApkOfficialSiteUrl" type="url" placeholder="https://convert.unaux.com/" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="cfgApkVersion" class="block text-xs font-medium mb-1">Latest Version</label>
+              <input id="cfgApkVersion" type="text" placeholder="v1.1.0" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label for="cfgApkGraceDays" class="block text-xs font-medium mb-1">Grace Period Days</label>
+              <input id="cfgApkGraceDays" type="number" min="0" max="365" step="1" placeholder="5" class="app-input w-full px-3 py-2 text-sm" />
+            </div>
+          </div>
+          <p class="text-[11px] leading-snug" style="color: var(--color-muted);">
+            Grace Period Days before app lock (0 = immediate non-dismissible lock once Latest Version &gt; Installed Version).
+          </p>
+          <div>
+            <label for="cfgApkNoticeTitle" class="block text-xs font-medium mb-1">Notice Title</label>
+            <input id="cfgApkNoticeTitle" type="text" placeholder="New Update Available" class="app-input w-full px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label for="cfgApkNotes" class="block text-xs font-medium mb-1">Release Notes</label>
+            <textarea id="cfgApkNotes" rows="2" placeholder="What's new in this release..." class="app-input w-full px-3 py-2 text-sm"></textarea>
+          </div>
+        </div>
+
+        <!-- Banner & Promo Manager -->
+        <div class="space-y-3 p-3.5 rounded-xl border" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Banner &amp; Promo Manager</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color: var(--color-border); background-color: var(--color-surface);">
+              <span>Banner Visible</span>
+              <input id="cfgBannerVisible" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+            <label class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer" style="border-color: var(--color-border); background-color: var(--color-surface);">
+              <span>Custom Banners</span>
+              <input id="cfgBannerUseCustom" type="checkbox" class="w-4 h-4 accent-indigo-600 rounded" />
+            </label>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="cfgBannerSelect" class="app-input flex-1 px-3 py-2 text-xs font-semibold"></select>
+            <button id="cfgBannerAddBtn" type="button" class="btn-primary px-3 py-2 text-xs font-bold shrink-0">+ Add</button>
+            <button id="cfgBannerDeleteBtn" type="button" class="px-2.5 py-2 rounded-xl border text-xs font-bold text-rose-500 shrink-0" style="border-color: var(--color-border); background-color: var(--color-surface);">Delete</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <span class="block text-xs font-medium mb-1">Badge Label</span>
+              <input id="cfgBannerBadge" type="text" placeholder="Sponsored" class="app-input w-full px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <span class="block text-xs font-medium mb-1">Auto-Rotate (sec)</span>
+              <input id="cfgBannerRotateSec" type="number" min="0" max="120" placeholder="6" class="app-input w-full px-3 py-2 text-xs" />
+            </div>
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Banner Title</span>
+            <input id="cfgBannerTitle" type="text" placeholder="Banner headline" class="app-input w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Banner Subtitle</span>
+            <input id="cfgBannerSubtitle" type="text" placeholder="Short promo description" class="app-input w-full px-3 py-2 text-xs" />
+          </div>
+          <div>
+            <span class="block text-xs font-medium mb-1">Banner Image URL</span>
+            <input id="cfgBannerImageUrl" type="url" placeholder="https://..." class="app-input w-full px-3 py-2 text-xs" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <span class="block text-xs font-medium mb-1">CTA Button Text</span>
+              <input id="cfgBannerButtonText" type="text" placeholder="Learn More" class="app-input w-full px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <span class="block text-xs font-medium mb-1">Destination Link</span>
+              <input id="cfgBannerTargetUrl" type="url" placeholder="https://..." class="app-input w-full px-3 py-2 text-xs" />
+            </div>
+          </div>
+          <p class="text-[11px] leading-relaxed" style="color: var(--color-muted);">
+            Turn off "Custom Banners" to keep syncing with remote <code class="font-mono">ad.json</code>. Turn it on to manage and rotate custom promos live.
+          </p>
         </div>
 
         <!-- Custom Logo -->
@@ -550,10 +749,56 @@
           </div>
         </div>
 
-        <!-- Tool Toggles -->
+        <!-- Tools Order, Pinning, Badges & Toggles -->
         <div class="space-y-2">
-          <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Enable / Disable Tools</label>
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Tools Manager (Pin / Badge / Order)</label>
+            <button id="cfgToolsResetOrderBtn" type="button" class="text-[11px] font-bold hover:underline" style="color: var(--color-primary);">Reset Order</button>
+          </div>
+          <p class="text-[11px]" style="color: var(--color-muted);">Pin up to 4 Quick Tools (<span class="font-bold">&#9733;</span>), assign New/Popular badges, reorder with arrows, or toggle visibility.</p>
           <div id="cfgToolsToggleList" class="space-y-2"></div>
+        </div>
+
+        <!-- Export / Import Config JSON & Live Remote Sync -->
+        <div class="space-y-3 p-3.5 rounded-xl border" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="space-y-1">
+            <label class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Export / Import Config JSON</label>
+            <p class="text-[11px] leading-relaxed" style="color: var(--color-muted);">
+              Sync theme, branding, tool order/badges, banners, and APK update settings across devices. Locked footer owner and admin password are never overwritten or exported.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="cfgExportJsonBtn" type="button" class="btn-primary min-h-[44px] py-2 px-3 text-xs font-bold">Export JSON</button>
+            <button id="cfgImportJsonBtn" type="button" class="min-h-[44px] py-2 px-3 rounded-xl border text-xs font-bold hover:opacity-85" style="border-color: var(--color-border); background-color: var(--color-surface);">Import JSON</button>
+            <input id="cfgImportJsonInput" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+
+          <div class="pt-3 border-t space-y-2.5" style="border-color: var(--color-border);">
+            <div class="flex items-center justify-between gap-2">
+              <label for="cfgRemoteConfigUrl" class="block text-xs font-bold uppercase tracking-wider" style="color: var(--color-muted);">Live Remote JSON Sync</label>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold badge-accent">Auto-Sync on Start</span>
+            </div>
+            <p class="text-[11px] leading-relaxed" style="color: var(--color-muted);">
+              Host an exported <code class="font-mono">config.json</code> (e.g., GitHub Raw or your domain) to auto-update both the website and Android APK on startup.
+            </p>
+            <div class="space-y-1">
+              <label for="cfgRemoteConfigUrl" class="block text-xs font-medium">Remote Config JSON URL</label>
+              <input
+                id="cfgRemoteConfigUrl"
+                type="url"
+                placeholder="https://raw.githubusercontent.com/ArshLive/thronearz-file-change/main/config.json"
+                class="app-input w-full px-3 py-2 text-xs min-h-[44px]"
+              />
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button id="cfgSaveRemoteUrlBtn" type="button" class="min-h-[44px] px-2 py-2 rounded-xl border text-xs font-bold hover:opacity-85" style="border-color: var(--color-border); background-color: var(--color-surface);">Save URL</button>
+              <button id="cfgResetRemoteUrlBtn" type="button" class="min-h-[44px] px-2 py-2 rounded-xl border text-xs font-bold hover:opacity-85" style="border-color: var(--color-border); background-color: var(--color-surface);">Default URL</button>
+              <button id="cfgSyncNowBtn" type="button" class="btn-secondary min-h-[44px] px-2 py-2 text-xs font-bold">Sync Now</button>
+            </div>
+            <div id="cfgRemoteSyncStatus" class="px-3 py-2 rounded-xl border text-[11px] font-semibold leading-snug" style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-muted);">
+              Not configured — using local config.
+            </div>
+          </div>
         </div>
       </div>
 
@@ -585,6 +830,8 @@
       </button>
     </div>
   </div>
+
+  <!-- Update Notice Modal is mounted dynamically onto document.body by update-notice-modal.js -->
 
   <!-- History & Local Storage Drawer -->
   <div id="historyDrawerBackdrop" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex justify-end">
@@ -732,13 +979,20 @@
 
   <!-- Modular Application Scripts -->
   <script src="web-ai-config.js"></script>
+  <script src="update-notice-modal.js"></script>
   <script src="app-core.js"></script>
   <script src="history-manager.js"></script>
   <script src="tools-pdf.js"></script>
   <script src="tools-pdf-editor.js"></script>
+  <script src="tools-pdf-advanced.js"></script>
   <script src="tools-image.js"></script>
+  <script src="tools-image-scanner.js"></script>
   <script src="tools-office-media.js"></script>
   <script src="tools-office-extra.js"></script>
+  <script src="tools-media-qr.js"></script>
+  <script src="tools-cv-engine.js"></script>
+  <script src="tools-cv-ai.js"></script>
+  <script src="tools-cv-studio.js"></script>
   <script src="tools-ai-email.js"></script>
   <script src="tools-ai-grammar.js"></script>
 </body>

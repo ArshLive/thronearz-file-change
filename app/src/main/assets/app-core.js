@@ -4,6 +4,15 @@
   const NETWORK_MODE_KEY = 'thronearz_network_mode_v1';
   const ADMIN_CREDS_KEY = 'thronearz_admin_creds_v1';
   const WEB_AI_CONFIG_KEY = 'thronearz_web_ai_v1';
+  const REMOTE_SYNC_KEY = 'thronearz_remote_sync_v1';
+  const UPDATE_GRACE_KEY = 'thronearz_update_grace_v1';
+  const INSTALLED_VERSION_OVERRIDE_KEY = 'thronearz_installed_version_override_v1';
+  const DEFAULT_REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/ArshLive/thronearz-file-change/main/config.json';
+  const REMOTE_CONFIG_TIMEOUT_MS = 5000;
+  const AUTO_REMOTE_SYNC_RESUME_THROTTLE_MS = 5 * 1000;
+  const AUTO_REMOTE_SYNC_INTERVAL_MS = 10 * 60 * 1000;
+  const DEFAULT_INSTALLED_APP_VERSION = 'v1.1.0';
+  const DEFAULT_OFFICIAL_SITE_URL = 'https://convert.unaux.com/';
   const DEFAULT_WEB_AI_ENDPOINT = 'https://convertsite.sparkleronline.workers.dev';
   const DEFAULT_WEB_AI_MODEL = 'gemini-3.5-flash-lite';
   const DEFAULT_WEB_AI_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
@@ -49,8 +58,30 @@
   let adEventsBound = false;
   let remoteAdLoadedOnce = false;
   let pendingAdFetch = null;
+  let promoSlideIndex = 0;
+  let promoRotateTimer = null;
+  let adminSelectedBannerIdx = 0;
+  let apkNoticeDismissed = false;
   let manifestBlobUrl = null;
   let brandingSyncSeq = 0;
+  let pendingRemoteConfigSync = null;
+  let remoteConfigSyncedThisSession = false;
+  let lastRemoteSyncAttemptAt = 0;
+  let updateModalShownThisSession = false;
+  let updateModalDismissedThisSession = false;
+  let isUpdateHardLocked = false;
+  let startupSyncSettled = false;
+  let apkUpdateDownloadState = {
+    phase: 'idle',
+    statusText: '',
+    hintText: '',
+    percent: null,
+    indeterminate: false,
+    loadedBytes: 0,
+    totalBytes: 0,
+    activeRunId: 0
+  };
+  let apkUpdateAbortController = null;
 
   const SHADOW_MAP = {
     none: 'none',
@@ -279,8 +310,91 @@
       desc: 'Extract audio from MP4, WEBM, or MOV into crisp 192kbps Stereo MP3 locally.',
       color: '#f59e0b',
       iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />'
+    },
+    {
+      id: 'pdf-page-manager',
+      category: 'pdf',
+      categoryLabel: 'PDF Suite',
+      title: 'PDF Page Manager',
+      desc: 'Rotate pages (90°/180°/270°), delete unwanted pages, and reorder pages visually before exporting.',
+      color: '#ec4899',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10m-6 4h12M9 4v16" />'
+    },
+    {
+      id: 'pdf-watermark-numbers',
+      category: 'pdf',
+      categoryLabel: 'PDF Suite',
+      title: 'PDF Watermark & Page Numbers',
+      desc: 'Stamp custom text watermarks (position, opacity, size, color) and automatic page numbers on PDFs.',
+      color: '#7c3aed',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14" />'
+    },
+    {
+      id: 'pdf-lock-unlock',
+      category: 'pdf',
+      categoryLabel: 'PDF Suite',
+      title: 'Lock / Unlock PDF',
+      desc: 'Password-protect PDF documents or remove passwords from permitted PDFs 100% locally.',
+      color: '#be123c',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />'
+    },
+    {
+      id: 'doc-scanner',
+      category: 'image',
+      categoryLabel: 'Exact KB & Image',
+      title: 'Document / Signature Cropper & Scanner',
+      desc: 'Crop documents or signatures, whiten & boost contrast for crisp form uploads, and strip EXIF.',
+      color: '#0891b2',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10" />'
+    },
+    {
+      id: 'image-exif-converter',
+      category: 'image',
+      categoryLabel: 'Exact KB & Image',
+      title: 'Image Format Converter & EXIF Stripper',
+      desc: 'Convert between JPG, PNG, and WEBP locally while inspecting & stripping camera/GPS EXIF metadata.',
+      color: '#0284c7',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />'
+    },
+    {
+      id: 'audio-trimmer',
+      category: 'media',
+      categoryLabel: 'Media & Audio',
+      title: 'Audio Cutter & Trimmer',
+      desc: 'Trim start & end timestamps of MP3 or audio tracks with waveform preview and local export.',
+      color: '#d97706',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664zM21 12a9 9 0 11-18 0 9 9 0 0118 0z" />'
+    },
+    {
+      id: 'qr-barcode-suite',
+      category: 'office',
+      categoryLabel: 'Office & Docs',
+      title: 'QR Code & Barcode Generator / Scanner',
+      desc: 'Create downloadable QR codes & barcodes (CODE128, EAN-13) or scan them from image & camera.',
+      color: '#0d9488',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />'
+    },
+    {
+      id: 'cv-resume-studio',
+      category: 'office',
+      categoryLabel: 'Office & Docs',
+      title: 'Smart CV / Resume Builder & Scanner Studio',
+      desc: 'Build 1 or 2-page resumes (Modern, Classic ATS, Compact), scan PDF/photo CVs into a Word editor, and upgrade wording.',
+      color: '#4f46e5',
+      iconSvg: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />'
     }
   ];
+
+  const DEFAULT_TOOL_ORDER = DEFAULT_TOOLS_META.map((t) => t.id);
+
+  const DEFAULT_PROMO_BANNER = {
+    badge: FALLBACK_AD.badge,
+    title: FALLBACK_AD.title,
+    subtitle: FALLBACK_AD.subtitle,
+    imageUrl: FALLBACK_AD.imageUrl,
+    buttonText: FALLBACK_AD.buttonText,
+    targetUrl: FALLBACK_AD.targetUrl
+  };
 
   const DEFAULT_CONFIG = {
     appName: 'ThroneArz File Change',
@@ -306,7 +420,36 @@
     enabledTools: DEFAULT_TOOLS_META.reduce((acc, t) => {
       acc[t.id] = true;
       return acc;
-    }, {})
+    }, {}),
+    toolOrder: [...DEFAULT_TOOL_ORDER],
+    toolBadges: {
+      'target-kb': 'Popular',
+      'pdf-page-manager': 'New',
+      'pdf-watermark-numbers': 'New',
+      'pdf-lock-unlock': 'New',
+      'doc-scanner': 'New',
+      'image-exif-converter': 'New',
+      'audio-trimmer': 'New',
+      'qr-barcode-suite': 'New',
+      'cv-resume-studio': 'New'
+    },
+    pinnedTools: [],
+    promoManager: {
+      visible: true,
+      useCustomBanners: false,
+      rotateIntervalSec: 6,
+      banners: [{ ...DEFAULT_PROMO_BANNER }]
+    },
+    apkRelease: {
+      latestVersion: 'v1.1.0',
+      versionLabel: 'v1.1.0',
+      noticeTitle: 'New Update Available',
+      releaseNotes: 'Includes new PDF Page Manager, Watermark, Lock/Unlock, Document Scanner, EXIF Stripper, Audio Trimmer, Smart CV Studio, and QR/Barcode tools.',
+      updateEnabled: false,
+      showUpdateNotice: true,
+      gracePeriodDays: 5,
+      officialSiteUrl: 'https://convert.unaux.com/'
+    }
   };
 
   let config = loadConfig();
@@ -327,12 +470,27 @@
   const toolHandlers = {};
 
   function isAndroidAppRuntime() {
+    if (typeof window === 'undefined') return false;
+    const cap = window.Capacitor;
+    const isCapacitorNative = Boolean(
+      cap && (
+        typeof cap.isNativePlatform === 'function'
+          ? cap.isNativePlatform()
+          : Boolean(cap.platform && cap.platform !== 'web')
+      )
+    );
+    const proto = window.location && window.location.protocol;
+    const host = window.location && window.location.hostname;
     return Boolean(
       window.AndroidBridge ||
-      (typeof window !== 'undefined' && window.location && (
-        window.location.hostname === 'appassets.androidplatform.net' ||
-        window.location.protocol === 'file:'
-      ))
+      window.AndroidInstaller ||
+      isCapacitorNative ||
+      window.cordova ||
+      window.PhoneGap ||
+      window.ReactNativeWebView ||
+      host === 'appassets.androidplatform.net' ||
+      proto === 'file:' ||
+      proto === 'capacitor:'
     );
   }
 
@@ -344,16 +502,261 @@
   }
 
   function resolveAndroidApkUrl() {
-    if (typeof config.androidApkUrl === 'string') {
+    if (typeof config.androidApkUrl === 'string' && config.androidApkUrl.trim()) {
       return config.androidApkUrl.trim();
+    }
+    const rel = config.apkRelease;
+    if (rel && typeof rel.apkUrl === 'string' && rel.apkUrl.trim()) {
+      return rel.apkUrl.trim();
+    }
+    if (rel && typeof rel.downloadUrl === 'string' && rel.downloadUrl.trim() && /\.apk(?:[?#]|$)/i.test(rel.downloadUrl.trim())) {
+      return rel.downloadUrl.trim();
     }
     const siteCfg = (window.THRONEARZ_SITE_CONFIG && typeof window.THRONEARZ_SITE_CONFIG === 'object')
       ? window.THRONEARZ_SITE_CONFIG
       : {};
-    if (typeof siteCfg.androidApkUrl === 'string') {
+    if (typeof siteCfg.androidApkUrl === 'string' && siteCfg.androidApkUrl.trim()) {
       return siteCfg.androidApkUrl.trim();
     }
     return '/ThroneArz-File-Change.apk';
+  }
+
+  function normalizeSemverString(raw) {
+    return String(raw || '').trim().replace(/^v/i, '');
+  }
+
+  function formatVersionLabel(raw) {
+    const norm = normalizeSemverString(raw);
+    return norm ? `v${norm}` : DEFAULT_INSTALLED_APP_VERSION;
+  }
+
+  function parseSemverParts(raw) {
+    const norm = normalizeSemverString(raw).split(/[-+]/)[0];
+    if (!norm) return [0, 0, 0];
+    const parts = norm.split('.').map((seg) => {
+      const m = String(seg || '').match(/\d+/);
+      return m ? parseInt(m[0], 10) : 0;
+    });
+    while (parts.length < 3) parts.push(0);
+    return parts;
+  }
+
+  function compareSemver(a, b) {
+    const pa = parseSemverParts(a);
+    const pb = parseSemverParts(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const va = pa[i] || 0;
+      const vb = pb[i] || 0;
+      if (va > vb) return 1;
+      if (va < vb) return -1;
+    }
+    return 0;
+  }
+
+  function loadInstalledVersionOverride() {
+    try {
+      return String(localStorage.getItem(INSTALLED_VERSION_OVERRIDE_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function saveInstalledVersionOverride(raw) {
+    const clean = String(raw || '').trim();
+    try {
+      if (clean) localStorage.setItem(INSTALLED_VERSION_OVERRIDE_KEY, clean);
+      else localStorage.removeItem(INSTALLED_VERSION_OVERRIDE_KEY);
+    } catch {}
+    return clean;
+  }
+
+  function getNativeOrBuildAppVersion() {
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.getAppVersionName === 'function') {
+        const nativeVer = String(window.AndroidBridge.getAppVersionName() || '').trim();
+        if (nativeVer) return formatVersionLabel(nativeVer);
+      }
+    } catch {}
+    const siteCfg = (window.THRONEARZ_SITE_CONFIG && typeof window.THRONEARZ_SITE_CONFIG === 'object')
+      ? window.THRONEARZ_SITE_CONFIG
+      : {};
+    if (typeof siteCfg.appVersion === 'string' && siteCfg.appVersion.trim()) {
+      return formatVersionLabel(siteCfg.appVersion.trim());
+    }
+    return DEFAULT_INSTALLED_APP_VERSION;
+  }
+
+  function resolveInstalledAppVersion() {
+    const override = loadInstalledVersionOverride();
+    if (override) return formatVersionLabel(override);
+    return getNativeOrBuildAppVersion();
+  }
+
+  function resolveOfficialSiteUrl() {
+    const rel = config?.apkRelease || DEFAULT_CONFIG.apkRelease;
+    const relUrl = typeof rel?.officialSiteUrl === 'string' ? rel.officialSiteUrl.trim() : '';
+    if (relUrl && isSafeApkUrl(relUrl)) return relUrl;
+    const siteCfg = (window.THRONEARZ_SITE_CONFIG && typeof window.THRONEARZ_SITE_CONFIG === 'object')
+      ? window.THRONEARZ_SITE_CONFIG
+      : {};
+    const siteUrl = typeof siteCfg.officialSiteUrl === 'string' ? siteCfg.officialSiteUrl.trim() : '';
+    if (siteUrl && isSafeApkUrl(siteUrl)) return siteUrl;
+    return DEFAULT_OFFICIAL_SITE_URL;
+  }
+
+  function resolveDirectApkActionUrl() {
+    const rawApkUrl = resolveAndroidApkUrl();
+    if (!isSafeApkUrl(rawApkUrl)) return '';
+    if (/^https?:\/\//i.test(rawApkUrl)) return rawApkUrl;
+    if (isAndroidAppRuntime()) {
+      try {
+        return new URL(rawApkUrl, resolveOfficialSiteUrl()).toString();
+      } catch {
+        return resolveOfficialSiteUrl();
+      }
+    }
+    return rawApkUrl;
+  }
+
+  function loadUpdateGraceMap() {
+    try {
+      const raw = localStorage.getItem(UPDATE_GRACE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveUpdateGraceMap(mapObj) {
+    try {
+      localStorage.setItem(UPDATE_GRACE_KEY, JSON.stringify(mapObj || {}));
+    } catch {}
+  }
+
+  function clearSatisfiedGraceLocks(installedVer) {
+    const map = loadUpdateGraceMap();
+    let changed = false;
+    Object.keys(map).forEach((targetKey) => {
+      if (compareSemver(installedVer, targetKey) >= 0) {
+        delete map[targetKey];
+        changed = true;
+      }
+    });
+    if (changed) saveUpdateGraceMap(map);
+  }
+
+  function evaluateApkUpdateStatus() {
+    const installedVersion = resolveInstalledAppVersion();
+    clearSatisfiedGraceLocks(installedVersion);
+
+    const rel = config.apkRelease || DEFAULT_CONFIG.apkRelease;
+    const latestVersion = formatVersionLabel(rel.latestVersion || rel.versionLabel || DEFAULT_INSTALLED_APP_VERSION);
+    const graceRaw = Number(rel.gracePeriodDays);
+    const gracePeriodDays = Number.isFinite(graceRaw) && graceRaw >= 0
+      ? Math.min(365, Math.floor(graceRaw))
+      : 5;
+
+    if (!isAndroidAppRuntime()) {
+      return {
+        required: false,
+        reason: 'web_runtime',
+        installedVersion,
+        latestVersion,
+        gracePeriodDays,
+        remainingDays: null,
+        isHardLocked: false,
+        showBanner: false
+      };
+    }
+
+    if (compareSemver(latestVersion, installedVersion) <= 0) {
+      return {
+        required: false,
+        reason: 'up_to_date',
+        installedVersion,
+        latestVersion,
+        gracePeriodDays,
+        remainingDays: null,
+        isHardLocked: false,
+        showBanner: false
+      };
+    }
+
+    if (!rel.updateEnabled) {
+      return {
+        required: false,
+        reason: 'disabled',
+        installedVersion,
+        latestVersion,
+        gracePeriodDays,
+        remainingDays: null,
+        isHardLocked: false,
+        showBanner: false
+      };
+    }
+
+    const targetKey = normalizeSemverString(latestVersion);
+    const map = loadUpdateGraceMap();
+    let firstSeen = Number(map[targetKey]);
+    if (!Number.isFinite(firstSeen) || firstSeen <= 0) {
+      firstSeen = Date.now();
+      map[targetKey] = firstSeen;
+      saveUpdateGraceMap(map);
+    }
+
+    const DAY_MS = 86400000;
+    const remainingMs = (firstSeen + gracePeriodDays * DAY_MS) - Date.now();
+    const remainingDays = gracePeriodDays <= 0 || remainingMs <= 0
+      ? 0
+      : Math.ceil(remainingMs / DAY_MS);
+    const isHardLocked = remainingDays <= 0;
+
+    return {
+      required: true,
+      reason: isHardLocked ? 'locked' : 'grace_active',
+      installedVersion,
+      latestVersion,
+      gracePeriodDays,
+      firstSeen,
+      remainingDays,
+      isHardLocked,
+      showBanner: Boolean(rel.showUpdateNotice)
+    };
+  }
+
+  function syncAdminUpdateStatusUI(statusOverride = null) {
+    const status = statusOverride || evaluateApkUpdateStatus();
+    const verEl = document.getElementById('cfgInstalledVersionDisplay');
+    const badgeEl = document.getElementById('cfgApkCompareStatusBadge');
+    const override = loadInstalledVersionOverride();
+    if (verEl) {
+      verEl.textContent = override ? `${status.installedVersion} (Test)` : status.installedVersion;
+    }
+    if (!badgeEl) return;
+    badgeEl.classList.remove('bg-rose-500/15', 'text-rose-500', 'badge-accent', 'badge-secondary');
+    if (status.reason === 'web_runtime') {
+      const rel = config.apkRelease || DEFAULT_CONFIG.apkRelease;
+      const appUpdatePending = Boolean(rel.updateEnabled) && compareSemver(status.latestVersion, status.installedVersion) > 0;
+      badgeEl.classList.add(appUpdatePending ? 'badge-secondary' : 'badge-accent');
+      badgeEl.textContent = appUpdatePending
+        ? `App-Only Armed (${status.installedVersion} → ${status.latestVersion})`
+        : 'Website (App Update Hidden)';
+    } else if (!status.required) {
+      badgeEl.classList.add('badge-accent');
+      badgeEl.textContent = status.reason === 'disabled'
+        ? `Notice Off (${status.latestVersion})`
+        : `Up to date (${status.installedVersion})`;
+    } else if (status.isHardLocked) {
+      badgeEl.classList.add('bg-rose-500/15', 'text-rose-500');
+      badgeEl.textContent = `Hard Lock Active (${status.installedVersion} < ${status.latestVersion})`;
+    } else {
+      badgeEl.classList.add('badge-secondary');
+      const dayWord = status.remainingDays === 1 ? 'day' : 'days';
+      badgeEl.textContent = `Update Active (${status.remainingDays} ${dayWord} left)`;
+    }
   }
 
   function syncInstallButtonsUI() {
@@ -366,6 +769,7 @@
       if (apkBtn) apkBtn.classList.add('hidden');
       if (pwaBtn) pwaBtn.classList.add('hidden');
       container.classList.add('hidden');
+      syncAppUpdateModalAndLock({ allowStartupPopup: false });
       return;
     }
 
@@ -401,6 +805,765 @@
     }
 
     container.classList.toggle('hidden', !showApk && !showPwa);
+    syncAppUpdateModalAndLock({ allowStartupPopup: false });
+  }
+
+  function openExternalSiteUrl(url, event = null) {
+    const cleanUrl = String(url || '').trim();
+    if (!isSafeApkUrl(cleanUrl)) return false;
+    if (window.AndroidBridge && typeof window.AndroidBridge.openExternalUrl === 'function') {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      try {
+        window.AndroidBridge.openExternalUrl(cleanUrl);
+        return true;
+      } catch {}
+    }
+    if (!event) {
+      try {
+        window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+        return true;
+      } catch {}
+    }
+    return true;
+  }
+
+  function detectNativeApkInstallerHook() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.installApk === 'function') {
+      return {
+        name: 'AndroidBridge.installApk',
+        invoke: (url, meta) => window.AndroidBridge.installApk(url, meta?.filename || 'ThroneArz-File-Change.apk')
+      };
+    }
+    if (window.AndroidBridge && typeof window.AndroidBridge.downloadAndInstallApk === 'function') {
+      return {
+        name: 'AndroidBridge.downloadAndInstallApk',
+        invoke: (url, meta) => window.AndroidBridge.downloadAndInstallApk(url, meta?.filename || 'ThroneArz-File-Change.apk')
+      };
+    }
+    if (window.AndroidInstaller && typeof window.AndroidInstaller.installApk === 'function') {
+      return {
+        name: 'AndroidInstaller.installApk',
+        invoke: (url, meta) => window.AndroidInstaller.installApk(url, meta?.filename || 'ThroneArz-File-Change.apk')
+      };
+    }
+    const capPlugins = window.Capacitor && window.Capacitor.Plugins;
+    if (capPlugins && capPlugins.AppUpdater && typeof capPlugins.AppUpdater.installApk === 'function') {
+      return {
+        name: 'Capacitor.Plugins.AppUpdater.installApk',
+        invoke: (url, meta) => capPlugins.AppUpdater.installApk({
+          url,
+          version: meta?.version || '',
+          filename: meta?.filename || 'ThroneArz-File-Change.apk'
+        })
+      };
+    }
+    if (capPlugins && capPlugins.ApkInstaller && typeof capPlugins.ApkInstaller.installApk === 'function') {
+      return {
+        name: 'Capacitor.Plugins.ApkInstaller.installApk',
+        invoke: (url, meta) => capPlugins.ApkInstaller.installApk({
+          url,
+          version: meta?.version || '',
+          filename: meta?.filename || 'ThroneArz-File-Change.apk'
+        })
+      };
+    }
+    return null;
+  }
+
+  function triggerBrowserApkHandoff(directUrl, filename) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.openExternalUrl === 'function') {
+      window.AndroidBridge.openExternalUrl(directUrl);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = directUrl;
+    a.download = filename || 'ThroneArz-File-Change.apk';
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 400);
+  }
+
+  function resetApkUpdateDownloadState({ abortActive = false } = {}) {
+    if (abortActive && apkUpdateAbortController) {
+      try {
+        apkUpdateAbortController.abort();
+      } catch {}
+      apkUpdateAbortController = null;
+    }
+    apkUpdateDownloadState = {
+      phase: 'idle',
+      statusText: '',
+      hintText: '',
+      percent: null,
+      indeterminate: false,
+      loadedBytes: 0,
+      totalBytes: 0,
+      activeRunId: apkUpdateDownloadState.activeRunId + 1
+    };
+    syncApkUpdateProgressUI();
+  }
+
+  function syncApkUpdateProgressUI() {
+    const officialUrl = resolveOfficialSiteUrl();
+    const state = apkUpdateDownloadState;
+    const isLoading = state.phase === 'loading';
+    const isIdle = state.phase === 'idle';
+    const isError = state.phase === 'error';
+    const showFallbackActions = isError || state.phase === 'handoff' || state.phase === 'complete';
+    const showTrack = isLoading || state.phase === 'complete';
+
+    const surfaces = [
+      {
+        btnId: 'appUpdateDirectBtn',
+        btnLabelId: 'appUpdateDirectBtnLabel',
+        btnSpinnerId: 'appUpdateDirectBtnSpinner',
+        btnIconId: 'appUpdateDirectBtnIcon',
+        boxId: 'appUpdateProgressBox',
+        spinnerId: 'appUpdateProgressSpinner',
+        statusId: 'appUpdateProgressStatus',
+        percentId: 'appUpdateProgressPercent',
+        trackId: 'appUpdateProgressTrack',
+        fillId: 'appUpdateProgressFill',
+        hintId: 'appUpdateProgressHint',
+        actionsId: 'appUpdateErrorActions',
+        siteLinkId: 'appUpdateFallbackSiteLink'
+      },
+      {
+        btnId: 'apkNoticeDownloadBtn',
+        btnLabelId: 'apkNoticeBtnLabel',
+        btnSpinnerId: 'apkNoticeBtnSpinner',
+        btnIconId: 'apkNoticeBtnIcon',
+        boxId: 'apkNoticeProgressBox',
+        spinnerId: 'apkNoticeProgressSpinner',
+        statusId: 'apkNoticeProgressStatus',
+        percentId: 'apkNoticeProgressPercent',
+        trackId: 'apkNoticeProgressTrack',
+        fillId: 'apkNoticeProgressFill',
+        hintId: 'apkNoticeProgressHint',
+        actionsId: 'apkNoticeErrorActions',
+        siteLinkId: 'apkNoticeFallbackSiteLink'
+      }
+    ];
+
+    const btnText = isLoading
+      ? (state.percent != null ? `Downloading (${state.percent}%)...` : 'Downloading...')
+      : 'Update';
+
+    let percentLabel = '';
+    if (isLoading) {
+      percentLabel = state.percent != null
+        ? `${state.percent}%`
+        : (state.loadedBytes > 0 ? formatBytes(state.loadedBytes) : '');
+    } else if (state.phase === 'complete') {
+      percentLabel = '100%';
+    }
+
+    surfaces.forEach((s) => {
+      const btn = document.getElementById(s.btnId);
+      const btnLabel = document.getElementById(s.btnLabelId);
+      const btnSpinner = document.getElementById(s.btnSpinnerId);
+      const btnIcon = document.getElementById(s.btnIconId);
+      if (btn) {
+        btn.disabled = isLoading;
+        btn.setAttribute('aria-busy', isLoading ? 'true' : 'false');
+      }
+      if (btnLabel) btnLabel.textContent = btnText;
+      if (btnSpinner) {
+        btnSpinner.classList.toggle('hidden', !isLoading);
+        btnSpinner.style.display = isLoading ? 'inline-block' : 'none';
+      }
+      if (btnIcon) {
+        btnIcon.classList.toggle('hidden', isLoading);
+        btnIcon.style.display = isLoading ? 'none' : 'inline-flex';
+      }
+
+      const box = document.getElementById(s.boxId);
+      if (box) {
+        box.classList.toggle('hidden', isIdle);
+        box.style.display = isIdle ? 'none' : (box.id === 'appUpdateProgressBox' ? 'flex' : 'block');
+      }
+
+      const spinner = document.getElementById(s.spinnerId);
+      if (spinner) {
+        spinner.classList.toggle('hidden', !isLoading);
+        spinner.style.display = isLoading ? 'inline-block' : 'none';
+      }
+
+      const statusEl = document.getElementById(s.statusId);
+      if (statusEl) {
+        statusEl.textContent = state.statusText || '';
+        statusEl.classList.toggle('text-rose-500', isError);
+      }
+
+      const percentEl = document.getElementById(s.percentId);
+      if (percentEl) percentEl.textContent = percentLabel;
+
+      const track = document.getElementById(s.trackId);
+      const fill = document.getElementById(s.fillId);
+      if (track) {
+        track.classList.toggle('hidden', !showTrack);
+        track.style.display = showTrack ? 'block' : 'none';
+      }
+      if (fill) {
+        const indet = isLoading && (state.indeterminate || state.percent == null);
+        fill.classList.toggle('is-indeterminate', indet);
+        if (state.phase === 'complete') {
+          fill.style.width = '100%';
+        } else if (!indet && state.percent != null) {
+          fill.style.width = `${Math.max(0, Math.min(100, state.percent))}%`;
+        } else if (isIdle) {
+          fill.style.width = '0%';
+        }
+      }
+
+      const hintEl = document.getElementById(s.hintId);
+      if (hintEl) {
+        hintEl.textContent = state.hintText || '';
+        hintEl.classList.toggle('hidden', !state.hintText);
+        hintEl.style.display = state.hintText ? 'block' : 'none';
+      }
+
+      const actionsEl = document.getElementById(s.actionsId);
+      if (actionsEl) {
+        actionsEl.classList.toggle('hidden', !showFallbackActions);
+        actionsEl.style.display = showFallbackActions ? 'flex' : 'none';
+      }
+
+      const siteLink = document.getElementById(s.siteLinkId);
+      if (siteLink && isSafeApkUrl(officialUrl)) {
+        siteLink.setAttribute('href', officialUrl);
+      }
+    });
+  }
+
+  function updateDownloadProgressState(runId, patch) {
+    if (runId !== apkUpdateDownloadState.activeRunId) return;
+    apkUpdateDownloadState = {
+      ...apkUpdateDownloadState,
+      ...patch
+    };
+    syncApkUpdateProgressUI();
+  }
+
+  function saveDownloadedApkBlob(blob, filename, fallbackDirectUrl) {
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+      const maxBridgeBytes = 30 * 1024 * 1024;
+      if (blob.size <= maxBridgeBytes) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            try {
+              const result = String(reader.result || '');
+              const base64 = result.includes(',') ? result.split(',')[1] : result;
+              window.AndroidBridge.saveFile(
+                base64,
+                filename,
+                'application/vnd.android.package-archive'
+              );
+              resolve(true);
+            } catch (err) {
+              reject(err);
+            }
+          };
+          reader.onerror = () => reject(new Error('Could not save APK file to Downloads.'));
+          reader.readAsDataURL(blob);
+        });
+      }
+      if (typeof window.AndroidBridge.openExternalUrl === 'function') {
+        window.AndroidBridge.openExternalUrl(fallbackDirectUrl);
+        return Promise.resolve(true);
+      }
+    }
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 1500);
+    return Promise.resolve(true);
+  }
+
+  async function startApkDirectUpdate() {
+    if (apkUpdateDownloadState.phase === 'loading') return false;
+    const status = evaluateApkUpdateStatus();
+    if (!status.required) {
+      resetApkUpdateDownloadState();
+      return false;
+    }
+
+    const runId = apkUpdateDownloadState.activeRunId + 1;
+    const rawDirectUrl = resolveDirectApkActionUrl();
+    const officialUrl = resolveOfficialSiteUrl();
+    const cleanVer = normalizeSemverString(status.latestVersion) || 'latest';
+    const apkFilename = `ThroneArz-File-Change-v${cleanVer}.apk`;
+
+    if (!rawDirectUrl || !isSafeApkUrl(rawDirectUrl)) {
+      apkUpdateDownloadState = {
+        phase: 'error',
+        statusText: 'Direct APK download URL is missing.',
+        hintText: `Configure a valid Direct APK URL in Admin or open the official site (${officialUrl}).`,
+        percent: null,
+        indeterminate: false,
+        loadedBytes: 0,
+        totalBytes: 0,
+        activeRunId: runId
+      };
+      syncApkUpdateProgressUI();
+      return false;
+    }
+
+    let resolvedDirectUrl = rawDirectUrl;
+    try {
+      resolvedDirectUrl = new URL(rawDirectUrl, window.location.href).toString();
+    } catch {}
+
+    if (navigator.onLine === false) {
+      apkUpdateDownloadState = {
+        phase: 'error',
+        statusText: 'No active internet connection.',
+        hintText: 'Connect to Wi-Fi or mobile data, then tap Retry or Open Official Site.',
+        percent: null,
+        indeterminate: false,
+        loadedBytes: 0,
+        totalBytes: 0,
+        activeRunId: runId
+      };
+      syncApkUpdateProgressUI();
+      return false;
+    }
+
+    apkUpdateDownloadState = {
+      phase: 'loading',
+      statusText: 'Downloading update...',
+      hintText: 'Connecting to APK release server...',
+      percent: null,
+      indeterminate: true,
+      loadedBytes: 0,
+      totalBytes: 0,
+      activeRunId: runId
+    };
+    syncApkUpdateProgressUI();
+
+    const nativeHook = detectNativeApkInstallerHook();
+    if (nativeHook) {
+      try {
+        await Promise.resolve(nativeHook.invoke(resolvedDirectUrl, {
+          version: status.latestVersion,
+          filename: apkFilename
+        }));
+        updateDownloadProgressState(runId, {
+          phase: 'complete',
+          statusText: 'Android package installer opened',
+          hintText: 'Tap Install on Android\'s system installer prompt when it appears (one tap is required — no silent auto-reinstall).',
+          percent: 100,
+          indeterminate: false
+        });
+        return true;
+      } catch (err) {
+        updateDownloadProgressState(runId, {
+          phase: 'error',
+          statusText: err?.message || 'Installer launch failed.',
+          hintText: 'Tap Retry or Open Official Site to download manually.',
+          percent: null,
+          indeterminate: false
+        });
+        return false;
+      }
+    }
+
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    apkUpdateAbortController = controller;
+    let connectTimedOut = false;
+    const connectTimer = controller
+      ? setTimeout(() => {
+        connectTimedOut = true;
+        try { controller.abort(); } catch {}
+      }, 15000)
+      : null;
+
+    try {
+      const response = await fetch(resolvedDirectUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined
+      });
+      if (connectTimer) clearTimeout(connectTimer);
+
+      if (!response || !response.ok) {
+        const httpErr = new Error(`Download failed (HTTP ${response ? response.status : 'error'}).`);
+        httpErr.isHttpError = true;
+        throw httpErr;
+      }
+
+      const contentLengthHeader = response.headers && typeof response.headers.get === 'function'
+        ? response.headers.get('content-length')
+        : null;
+      const totalBytes = Number(contentLengthHeader || 0) || 0;
+      let loadedBytes = 0;
+      let blob = null;
+
+      if (response.body && typeof response.body.getReader === 'function') {
+        const reader = response.body.getReader();
+        const chunks = [];
+        let lastUiPaintAt = 0;
+        updateDownloadProgressState(runId, {
+          phase: 'loading',
+          statusText: totalBytes > 0 ? 'Downloading update... 0%' : 'Downloading update...',
+          hintText: totalBytes > 0
+            ? `0 B of ${formatBytes(totalBytes)}`
+            : 'Receiving APK update package...',
+          percent: totalBytes > 0 ? 0 : null,
+          indeterminate: totalBytes <= 0,
+          loadedBytes: 0,
+          totalBytes
+        });
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (runId !== apkUpdateDownloadState.activeRunId) return false;
+          if (value && value.byteLength) {
+            chunks.push(value);
+            loadedBytes += value.byteLength;
+            const now = Date.now();
+            if (now - lastUiPaintAt >= 100 || (totalBytes > 0 && loadedBytes >= totalBytes)) {
+              lastUiPaintAt = now;
+              const pct = totalBytes > 0
+                ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100))
+                : null;
+              updateDownloadProgressState(runId, {
+                phase: 'loading',
+                statusText: pct != null
+                  ? `Downloading update... ${pct}%`
+                  : `Downloading update... ${formatBytes(loadedBytes)}`,
+                hintText: totalBytes > 0
+                  ? `${formatBytes(loadedBytes)} of ${formatBytes(totalBytes)}`
+                  : `Downloaded ${formatBytes(loadedBytes)}...`,
+                percent: pct,
+                indeterminate: pct == null,
+                loadedBytes,
+                totalBytes
+              });
+            }
+          }
+        }
+        blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+      } else {
+        blob = await response.blob();
+        loadedBytes = blob.size || 0;
+      }
+
+      if (runId !== apkUpdateDownloadState.activeRunId) return false;
+      await saveDownloadedApkBlob(blob, apkFilename, resolvedDirectUrl);
+
+      updateDownloadProgressState(runId, {
+        phase: 'complete',
+        statusText: `Update APK downloaded (${formatBytes(blob.size || loadedBytes)})`,
+        hintText: 'Open the downloaded APK and tap Install once on Android\'s system package installer prompt (Android requires one tap — no silent auto-reinstall).',
+        percent: 100,
+        indeterminate: false,
+        loadedBytes: blob.size || loadedBytes,
+        totalBytes: totalBytes || blob.size || loadedBytes
+      });
+      return true;
+    } catch (err) {
+      if (connectTimer) clearTimeout(connectTimer);
+      if (runId !== apkUpdateDownloadState.activeRunId) return false;
+
+      const isHttpErr = Boolean(err && err.isHttpError);
+      const isAbort = Boolean(err && err.name === 'AbortError');
+      const errMsg = String(err?.message || '');
+      const isCorsOrBlocked = !isHttpErr && !isAbort && navigator.onLine !== false && (
+        err instanceof TypeError || /cors|failed to fetch|networkerror|load failed/i.test(errMsg)
+      );
+
+      if (isCorsOrBlocked) {
+        triggerBrowserApkHandoff(resolvedDirectUrl, apkFilename);
+        updateDownloadProgressState(runId, {
+          phase: 'handoff',
+          statusText: 'Opened APK download in browser',
+          hintText: 'Live progress tracking is blocked by this host\'s browser security policy, so the APK was handed to your browser/system downloader. Once downloaded, tap the APK once to run Android\'s installer (no silent auto-reinstall).',
+          percent: null,
+          indeterminate: false
+        });
+        return true;
+      }
+
+      updateDownloadProgressState(runId, {
+        phase: 'error',
+        statusText: connectTimedOut
+          ? 'Download connection timed out.'
+          : (errMsg || 'Could not download the APK update.'),
+        hintText: 'Tap Retry to try again, or Open Official Site to download directly.',
+        percent: null,
+        indeterminate: false
+      });
+      return false;
+    } finally {
+      if (apkUpdateAbortController === controller) {
+        apkUpdateAbortController = null;
+      }
+    }
+  }
+
+  function syncApkUpdateNoticeUI(statusOverride = null) {
+    const noticeBanner = document.getElementById('apkUpdateNoticeBanner');
+    if (!noticeBanner) return;
+
+    const status = statusOverride || evaluateApkUpdateStatus();
+    const release = config.apkRelease || DEFAULT_CONFIG.apkRelease;
+    const officialUrl = resolveOfficialSiteUrl();
+    const shouldShow =
+      isAndroidAppRuntime() &&
+      status.required &&
+      status.showBanner &&
+      (!apkNoticeDismissed || status.isHardLocked) &&
+      !activeToolId;
+
+    noticeBanner.classList.toggle('hidden', !shouldShow);
+    if (!shouldShow) return;
+
+    const verEl = document.getElementById('apkNoticeVersionBadge');
+    const titleEl = document.getElementById('apkNoticeTitle');
+    const notesEl = document.getElementById('apkNoticeNotes');
+    const dismissBtn = document.getElementById('apkNoticeDismissBtn');
+    const officialBtn = document.getElementById('apkNoticeOfficialBtn');
+    const fallbackSite = document.getElementById('apkNoticeFallbackSiteLink');
+
+    if (verEl) verEl.textContent = status.latestVersion;
+    if (titleEl) titleEl.textContent = release.noticeTitle || 'New Update Available';
+    if (notesEl) {
+      const countdownNote = status.isHardLocked
+        ? 'Update required to continue.'
+        : `${status.remainingDays} ${status.remainingDays === 1 ? 'day' : 'days'} left to update.`;
+      const baseNotes = (release.releaseNotes || '').trim();
+      notesEl.textContent = baseNotes ? `${baseNotes} (${countdownNote})` : countdownNote;
+      notesEl.classList.toggle('hidden', !notesEl.textContent);
+    }
+    if (dismissBtn) {
+      dismissBtn.classList.toggle('hidden', Boolean(status.isHardLocked));
+    }
+    if (officialBtn && isSafeApkUrl(officialUrl)) {
+      officialBtn.setAttribute('href', officialUrl);
+    }
+    if (fallbackSite && isSafeApkUrl(officialUrl)) {
+      fallbackSite.setAttribute('href', officialUrl);
+    }
+  }
+
+  function bindAppUpdateModalEvents(modal) {
+    if (!modal || modal.dataset.updateEventsBound === '1') return;
+    modal.dataset.updateEventsBound = '1';
+
+    ['appUpdateDirectBtn', 'appUpdateRetryBtn'].forEach((btnId) => {
+      document.getElementById(btnId)?.addEventListener('click', () => {
+        startApkDirectUpdate();
+      });
+    });
+
+    ['appUpdateOfficialBtn', 'appUpdateFallbackSiteLink'].forEach((linkId) => {
+      document.getElementById(linkId)?.addEventListener('click', (e) => {
+        openExternalSiteUrl(resolveOfficialSiteUrl(), e);
+      });
+    });
+
+    document.getElementById('appUpdateCloseBtn')?.addEventListener('click', () => {
+      if (isUpdateHardLocked) return;
+      updateModalDismissedThisSession = true;
+      setAppUpdateModalVisible(false);
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target && e.target.id === 'appUpdateModal' && !isUpdateHardLocked) {
+        updateModalDismissedThisSession = true;
+        setAppUpdateModalVisible(false);
+      }
+    });
+  }
+
+  function ensureAppUpdateModalMounted() {
+    if (typeof document === 'undefined') return null;
+    let modal = null;
+    if (window.UpdateNoticeModalPortal && typeof window.UpdateNoticeModalPortal.ensureMounted === 'function') {
+      modal = window.UpdateNoticeModalPortal.ensureMounted();
+    } else {
+      modal = document.getElementById('appUpdateModal');
+      const target = document.body || document.documentElement;
+      if (modal && target && modal.parentNode !== target) {
+        target.appendChild(modal);
+      }
+    }
+    if (modal) bindAppUpdateModalEvents(modal);
+    return modal;
+  }
+
+  function setAppUpdateModalVisible(visible) {
+    const isVisible = Boolean(visible);
+    const modal = isVisible ? ensureAppUpdateModalMounted() : document.getElementById('appUpdateModal');
+    if (modal) {
+      modal.classList.toggle('hidden', !isVisible);
+      modal.style.display = isVisible ? 'flex' : 'none';
+      modal.setAttribute('aria-hidden', isVisible ? 'false' : 'true');
+    }
+    if (typeof document !== 'undefined') {
+      if (document.documentElement) {
+        document.documentElement.classList.toggle('modal-scroll-lock', isVisible);
+        document.documentElement.style.overflow = isVisible ? 'hidden' : '';
+      }
+      if (document.body) {
+        document.body.classList.toggle('modal-scroll-lock', isVisible);
+        document.body.style.overflow = isVisible ? 'hidden' : '';
+      }
+    }
+  }
+
+  function syncAppUpdateModalAndLock({ allowStartupPopup = false } = {}) {
+    const modal = ensureAppUpdateModalMounted();
+    const status = evaluateApkUpdateStatus();
+    syncApkUpdateNoticeUI(status);
+    syncAdminUpdateStatusUI(status);
+    syncApkUpdateProgressUI();
+
+    if (!modal) {
+      isUpdateHardLocked = isAndroidAppRuntime() && status.required && status.isHardLocked;
+      setAppUpdateModalVisible(false);
+      return status;
+    }
+
+    if (!isAndroidAppRuntime() || !status.required) {
+      isUpdateHardLocked = false;
+      setAppUpdateModalVisible(false);
+      if (apkUpdateDownloadState.phase !== 'idle') {
+        resetApkUpdateDownloadState({ abortActive: true });
+      }
+      if (!isOfflineLocked && (isOfflineAllowed() || isOnlineVerified)) {
+        setAppRegionsLocked(false);
+      }
+      return status;
+    }
+
+    const release = config.apkRelease || DEFAULT_CONFIG.apkRelease;
+    const officialUrl = resolveOfficialSiteUrl();
+
+    const typeBadge = document.getElementById('appUpdateTypeBadge');
+    const verPairBadge = document.getElementById('appUpdateVersionPairBadge');
+    const titleEl = document.getElementById('appUpdateModalTitle');
+    const notesEl = document.getElementById('appUpdateModalNotes');
+    const countdownBox = document.getElementById('appUpdateCountdownBox');
+    const countdownText = document.getElementById('appUpdateCountdownText');
+    const directBtn = document.getElementById('appUpdateDirectBtn');
+    const officialBtn = document.getElementById('appUpdateOfficialBtn');
+    const fallbackSite = document.getElementById('appUpdateFallbackSiteLink');
+    const closeBtn = document.getElementById('appUpdateCloseBtn');
+
+    if (verPairBadge) verPairBadge.textContent = `${status.installedVersion} → ${status.latestVersion}`;
+    if (titleEl) titleEl.textContent = release.noticeTitle || 'New Update Available';
+    if (notesEl) {
+      notesEl.textContent = release.releaseNotes || 'A newer version of ThroneArz File Change is ready with new tools, fixes, and security improvements.';
+    }
+
+    if (directBtn) {
+      directBtn.classList.remove('hidden');
+      directBtn.style.display = 'inline-flex';
+    }
+    if (officialBtn && isSafeApkUrl(officialUrl)) {
+      officialBtn.setAttribute('href', officialUrl);
+    }
+    if (fallbackSite && isSafeApkUrl(officialUrl)) {
+      fallbackSite.setAttribute('href', officialUrl);
+    }
+
+    const adminDrawerEl = document.getElementById('adminDrawerBackdrop');
+    const isAdminDrawerOpen = isAdminUnlocked && adminDrawerEl && !adminDrawerEl.classList.contains('hidden');
+
+    if (status.isHardLocked) {
+      isUpdateHardLocked = true;
+      if (typeBadge) {
+        typeBadge.textContent = 'Update Required';
+        typeBadge.classList.remove('badge-accent');
+        typeBadge.classList.add('bg-rose-500/15', 'text-rose-500');
+        typeBadge.style.backgroundColor = 'rgba(244, 63, 94, 0.15)';
+        typeBadge.style.color = '#f43f5e';
+      }
+      if (countdownBox) {
+        countdownBox.style.borderColor = 'rgba(244, 63, 94, 0.35)';
+        countdownBox.style.color = '#f43f5e';
+        countdownBox.classList.add('text-rose-500');
+      }
+      if (countdownText) {
+        countdownText.textContent = status.gracePeriodDays === 0
+          ? `Mandatory update required (${status.latestVersion}) before using tools.`
+          : `Grace period expired — update to ${status.latestVersion} to unlock all tools.`;
+      }
+      if (closeBtn) {
+        closeBtn.classList.add('hidden');
+        closeBtn.style.display = 'none';
+        closeBtn.disabled = true;
+        closeBtn.setAttribute('aria-hidden', 'true');
+      }
+
+      if (!isAdminDrawerOpen) {
+        setAppRegionsLocked(true);
+        setAppUpdateModalVisible(true);
+      } else {
+        setAppUpdateModalVisible(false);
+      }
+      return status;
+    }
+
+    // Grace period active (remainingDays > 0)
+    isUpdateHardLocked = false;
+    if (typeBadge) {
+      typeBadge.textContent = 'Update Available';
+      typeBadge.classList.remove('bg-rose-500/15', 'text-rose-500');
+      typeBadge.classList.add('badge-accent');
+      typeBadge.style.backgroundColor = '';
+      typeBadge.style.color = '';
+    }
+    if (countdownBox) {
+      countdownBox.style.borderColor = 'var(--color-border)';
+      countdownBox.style.color = '';
+      countdownBox.classList.remove('text-rose-500');
+    }
+    if (countdownText) {
+      const dayWord = status.remainingDays === 1 ? 'day' : 'days';
+      countdownText.textContent = `${status.remainingDays} ${dayWord} left to update before app lock`;
+    }
+    if (closeBtn) {
+      closeBtn.classList.remove('hidden');
+      closeBtn.style.display = 'inline-flex';
+      closeBtn.disabled = false;
+      closeBtn.removeAttribute('aria-hidden');
+    }
+    if (!isOfflineLocked && (isOfflineAllowed() || isOnlineVerified)) {
+      setAppRegionsLocked(false);
+    }
+
+    const canShowStartupPopup =
+      allowStartupPopup &&
+      !updateModalShownThisSession &&
+      !updateModalDismissedThisSession &&
+      !activeToolId &&
+      !isAdminDrawerOpen &&
+      !isOfflineLocked;
+
+    if (canShowStartupPopup) {
+      updateModalShownThisSession = true;
+      setAppUpdateModalVisible(true);
+    } else if (updateModalDismissedThisSession) {
+      setAppUpdateModalVisible(false);
+    }
+
+    return status;
   }
 
   async function registerPwaServiceWorker() {
@@ -417,6 +1580,609 @@
     } catch {
       // Gracefully ignore SW registration failures on restricted static hosts
     }
+  }
+
+  function reconcileToolOrder(rawOrder) {
+    const validSet = new Set(DEFAULT_TOOL_ORDER);
+    const seen = new Set();
+    const result = [];
+    if (Array.isArray(rawOrder)) {
+      rawOrder.forEach((id) => {
+        if (typeof id === 'string' && validSet.has(id) && !seen.has(id)) {
+          seen.add(id);
+          result.push(id);
+        }
+      });
+    }
+    DEFAULT_TOOL_ORDER.forEach((id) => {
+      if (!seen.has(id)) {
+        seen.add(id);
+        result.push(id);
+      }
+    });
+    return result;
+  }
+
+  function reconcileToolBadges(rawBadges) {
+    const validSet = new Set(DEFAULT_TOOL_ORDER);
+    const out = {};
+    if (rawBadges && typeof rawBadges === 'object') {
+      Object.keys(rawBadges).forEach((id) => {
+        if (!validSet.has(id)) return;
+        const val = rawBadges[id];
+        if (val === 'New' || val === 'Popular') {
+          out[id] = val;
+        }
+      });
+    }
+    return out;
+  }
+
+  function reconcilePinnedTools(rawPinned) {
+    const validSet = new Set(DEFAULT_TOOL_ORDER);
+    const out = [];
+    if (Array.isArray(rawPinned)) {
+      rawPinned.forEach((id) => {
+        if (typeof id === 'string' && validSet.has(id) && !out.includes(id) && out.length < 4) {
+          out.push(id);
+        }
+      });
+    }
+    return out;
+  }
+
+  function reconcilePromoManager(rawPromo) {
+    const def = DEFAULT_CONFIG.promoManager;
+    if (!rawPromo || typeof rawPromo !== 'object') return structuredCloneCompat(def);
+    const rawBanners = Array.isArray(rawPromo.banners) ? rawPromo.banners : [];
+    const banners = rawBanners
+      .filter((b) => b && typeof b === 'object')
+      .map((b) => ({
+        badge: typeof b.badge === 'string' ? b.badge.trim() : DEFAULT_PROMO_BANNER.badge,
+        title: typeof b.title === 'string' ? b.title.trim() : DEFAULT_PROMO_BANNER.title,
+        subtitle: typeof b.subtitle === 'string' ? b.subtitle.trim() : '',
+        imageUrl: typeof b.imageUrl === 'string' ? b.imageUrl.trim() : '',
+        buttonText: typeof b.buttonText === 'string' ? b.buttonText.trim() : 'Learn More',
+        targetUrl: typeof b.targetUrl === 'string' ? b.targetUrl.trim() : DEFAULT_PROMO_BANNER.targetUrl
+      }));
+    if (banners.length === 0) banners.push({ ...DEFAULT_PROMO_BANNER });
+    const rot = Number(rawPromo.rotateIntervalSec);
+    return {
+      visible: rawPromo.visible !== false,
+      useCustomBanners: Boolean(rawPromo.useCustomBanners),
+      rotateIntervalSec: Number.isFinite(rot) && rot >= 0 && rot <= 120 ? rot : def.rotateIntervalSec,
+      banners
+    };
+  }
+
+  function reconcileApkRelease(rawApk) {
+    const def = DEFAULT_CONFIG.apkRelease;
+    if (!rawApk || typeof rawApk !== 'object') return { ...def };
+    const rawVer = (typeof rawApk.latestVersion === 'string' && rawApk.latestVersion.trim())
+      ? rawApk.latestVersion.trim()
+      : (typeof rawApk.versionLabel === 'string' && rawApk.versionLabel.trim())
+        ? rawApk.versionLabel.trim()
+        : def.latestVersion;
+    const latestVersion = formatVersionLabel(rawVer);
+    const hasUpdateEnabled = typeof rawApk.updateEnabled === 'boolean';
+    const hasShowNotice = typeof rawApk.showUpdateNotice === 'boolean';
+    const showNotice = hasShowNotice ? Boolean(rawApk.showUpdateNotice) : def.showUpdateNotice;
+    const hasReleaseDetails = Boolean(
+      (typeof rawApk.latestVersion === 'string' && rawApk.latestVersion.trim()) ||
+      (typeof rawApk.apkUrl === 'string' && rawApk.apkUrl.trim()) ||
+      (typeof rawApk.downloadUrl === 'string' && rawApk.downloadUrl.trim()) ||
+      (typeof rawApk.releaseNotes === 'string' && rawApk.releaseNotes.trim())
+    );
+    const updateEnabled = hasUpdateEnabled
+      ? Boolean(rawApk.updateEnabled)
+      : (hasShowNotice ? Boolean(rawApk.showUpdateNotice) : hasReleaseDetails);
+    const graceRaw = Number(rawApk.gracePeriodDays);
+    const gracePeriodDays = Number.isFinite(graceRaw) && graceRaw >= 0
+      ? Math.min(365, Math.floor(graceRaw))
+      : def.gracePeriodDays;
+    const rawApkUrl = typeof rawApk.apkUrl === 'string' ? rawApk.apkUrl.trim() : '';
+    const rawDownloadUrl = typeof rawApk.downloadUrl === 'string' ? rawApk.downloadUrl.trim() : '';
+    const rawOfficial = typeof rawApk.officialSiteUrl === 'string' ? rawApk.officialSiteUrl.trim() : '';
+    const officialSiteUrl = (rawOfficial && isSafeApkUrl(rawOfficial))
+      ? rawOfficial
+      : (rawDownloadUrl && !/\.apk(?:[?#]|$)/i.test(rawDownloadUrl) && isSafeApkUrl(rawDownloadUrl))
+        ? rawDownloadUrl
+        : def.officialSiteUrl;
+    return {
+      latestVersion,
+      versionLabel: latestVersion,
+      apkUrl: (rawApkUrl && isSafeApkUrl(rawApkUrl)) ? rawApkUrl : '',
+      downloadUrl: (rawDownloadUrl && isSafeApkUrl(rawDownloadUrl)) ? rawDownloadUrl : '',
+      noticeTitle: typeof rawApk.noticeTitle === 'string' && rawApk.noticeTitle.trim()
+        ? rawApk.noticeTitle.trim()
+        : def.noticeTitle,
+      releaseNotes: typeof rawApk.releaseNotes === 'string'
+        ? rawApk.releaseNotes.trim()
+        : def.releaseNotes,
+      updateEnabled,
+      showUpdateNotice: showNotice,
+      gracePeriodDays,
+      officialSiteUrl
+    };
+  }
+
+  function normalizeImportedConfig(parsed, savedMode = null, savedNetMode = null) {
+    const base = structuredCloneCompat(DEFAULT_CONFIG);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return base;
+
+    const resolvedMode =
+      parsed.themeMode === 'dark' || parsed.themeMode === 'light'
+        ? parsed.themeMode
+        : savedMode === 'dark' || savedMode === 'light'
+          ? savedMode
+          : isDarkHex(parsed.bgColor)
+            ? 'dark'
+            : 'light';
+
+    const resolvedNetworkMode =
+      parsed.networkMode === 'offline-allowed' || parsed.networkMode === 'online-only'
+        ? parsed.networkMode
+        : savedNetMode === 'offline-allowed' || savedNetMode === 'online-only'
+          ? savedNetMode
+          : 'online-only';
+
+    const merged = {
+      ...base,
+      ...parsed,
+      themeMode: resolvedMode,
+      networkMode: resolvedNetworkMode,
+      networkModeOverride: Boolean(parsed.networkModeOverride),
+      savedLightColors: {
+        ...LIGHT_PALETTE,
+        ...(parsed.savedLightColors || (!isDarkHex(parsed.bgColor) && parsed.bgColor ? {
+          bgColor: parsed.bgColor,
+          surfaceColor: parsed.surfaceColor || LIGHT_PALETTE.surfaceColor,
+          textColor: parsed.textColor || LIGHT_PALETTE.textColor
+        } : {}))
+      },
+      savedDarkColors: {
+        ...DARK_PALETTE,
+        ...(parsed.savedDarkColors || (isDarkHex(parsed.bgColor) && parsed.bgColor ? {
+          bgColor: parsed.bgColor,
+          surfaceColor: parsed.surfaceColor || DARK_PALETTE.surfaceColor,
+          textColor: parsed.textColor || DARK_PALETTE.textColor
+        } : {}))
+      },
+      enabledTools: {
+        ...base.enabledTools,
+        ...(parsed.enabledTools || {})
+      },
+      toolOrder: reconcileToolOrder(parsed.toolOrder),
+      toolBadges: parsed.toolBadges ? reconcileToolBadges(parsed.toolBadges) : { ...base.toolBadges },
+      pinnedTools: reconcilePinnedTools(parsed.pinnedTools),
+      promoManager: reconcilePromoManager(parsed.promoManager),
+      apkRelease: reconcileApkRelease(parsed.apkRelease)
+    };
+
+    const activePalette = resolvedMode === 'dark' ? merged.savedDarkColors : merged.savedLightColors;
+    merged.bgColor = activePalette.bgColor;
+    merged.surfaceColor = activePalette.surfaceColor;
+    merged.textColor = activePalette.textColor;
+    merged.borderRadius = Math.min(28, Math.max(4, Number(merged.borderRadius) || base.borderRadius));
+
+    const resolvedTopApk =
+      (typeof merged.androidApkUrl === 'string' && merged.androidApkUrl.trim())
+        ? merged.androidApkUrl.trim()
+        : (merged.apkRelease.apkUrl || (merged.apkRelease.downloadUrl && /\.apk(?:[?#]|$)/i.test(merged.apkRelease.downloadUrl) ? merged.apkRelease.downloadUrl : '') || '');
+    merged.androidApkUrl = resolvedTopApk && isSafeApkUrl(resolvedTopApk) ? resolvedTopApk : null;
+
+    if (typeof merged.logoUrl === 'string' && /^(javascript|vbscript):/i.test(merged.logoUrl.trim())) {
+      merged.logoUrl = '';
+    }
+    if (merged.appName === LEGACY_APP_NAME || typeof merged.appName !== 'string' || !merged.appName.trim()) {
+      merged.appName = base.appName;
+    }
+    if (merged.footerText === LEGACY_FOOTER_TEXT || merged.footerText === 'Video to MP3 Audio' || typeof merged.footerText !== 'string') {
+      merged.footerText = base.footerText;
+    }
+
+    return merged;
+  }
+
+  const RECOGNIZED_CONFIG_KEYS = [
+    'appName',
+    'tagline',
+    'heroTitle',
+    'heroSubtitle',
+    'footerText',
+    'logoUrl',
+    'androidApkUrl',
+    'apkUrl',
+    'downloadUrl',
+    'themeMode',
+    'networkMode',
+    'primaryColor',
+    'secondaryColor',
+    'bgColor',
+    'surfaceColor',
+    'textColor',
+    'savedLightColors',
+    'savedDarkColors',
+    'fontFamily',
+    'borderRadius',
+    'shadowLevel',
+    'enabledTools',
+    'toolOrder',
+    'toolBadges',
+    'pinnedTools',
+    'promoManager',
+    'apkRelease',
+    'latestVersion',
+    'updateEnabled',
+    'showUpdateNotice',
+    'gracePeriodDays',
+    'noticeTitle',
+    'releaseNotes',
+    'officialSiteUrl'
+  ];
+
+  function extractValidatedRemoteConfig(parsed) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Remote config JSON must be an object.');
+    }
+    const rawConfig = parsed.config && typeof parsed.config === 'object' && !Array.isArray(parsed.config)
+      ? parsed.config
+      : parsed;
+
+    const hasRecognizedKey = RECOGNIZED_CONFIG_KEYS.some((key) => Object.prototype.hasOwnProperty.call(rawConfig, key));
+    if (!hasRecognizedKey) {
+      throw new Error('Remote JSON does not contain valid ThroneArz config fields.');
+    }
+
+    const sanitized = { ...rawConfig };
+    const mergedApkRel = (sanitized.apkRelease && typeof sanitized.apkRelease === 'object')
+      ? { ...sanitized.apkRelease }
+      : {};
+
+    if (sanitized.latestVersion !== undefined && mergedApkRel.latestVersion === undefined) {
+      mergedApkRel.latestVersion = sanitized.latestVersion;
+    }
+    if (sanitized.updateEnabled !== undefined && mergedApkRel.updateEnabled === undefined) {
+      mergedApkRel.updateEnabled = sanitized.updateEnabled;
+    }
+    if (sanitized.showUpdateNotice !== undefined && mergedApkRel.showUpdateNotice === undefined) {
+      mergedApkRel.showUpdateNotice = sanitized.showUpdateNotice;
+    }
+    if (sanitized.gracePeriodDays !== undefined && mergedApkRel.gracePeriodDays === undefined) {
+      mergedApkRel.gracePeriodDays = sanitized.gracePeriodDays;
+    }
+    if (sanitized.noticeTitle !== undefined && mergedApkRel.noticeTitle === undefined) {
+      mergedApkRel.noticeTitle = sanitized.noticeTitle;
+    }
+    if (sanitized.releaseNotes !== undefined && mergedApkRel.releaseNotes === undefined) {
+      mergedApkRel.releaseNotes = sanitized.releaseNotes;
+    }
+    if (sanitized.officialSiteUrl !== undefined && mergedApkRel.officialSiteUrl === undefined) {
+      mergedApkRel.officialSiteUrl = sanitized.officialSiteUrl;
+    }
+    if (sanitized.apkUrl !== undefined && mergedApkRel.apkUrl === undefined) {
+      mergedApkRel.apkUrl = sanitized.apkUrl;
+    }
+    if (sanitized.downloadUrl !== undefined && mergedApkRel.downloadUrl === undefined) {
+      mergedApkRel.downloadUrl = sanitized.downloadUrl;
+    }
+    sanitized.apkRelease = mergedApkRel;
+
+    if (!sanitized.androidApkUrl) {
+      const candidateApk =
+        (typeof mergedApkRel.apkUrl === 'string' && mergedApkRel.apkUrl.trim())
+          ? mergedApkRel.apkUrl.trim()
+          : (typeof sanitized.apkUrl === 'string' && sanitized.apkUrl.trim())
+            ? sanitized.apkUrl.trim()
+            : (typeof mergedApkRel.downloadUrl === 'string' && mergedApkRel.downloadUrl.trim())
+              ? mergedApkRel.downloadUrl.trim()
+              : (typeof sanitized.downloadUrl === 'string' && sanitized.downloadUrl.trim())
+                ? sanitized.downloadUrl.trim()
+                : '';
+      if (candidateApk && isSafeApkUrl(candidateApk)) {
+        sanitized.androidApkUrl = candidateApk;
+      }
+    }
+
+    delete sanitized.latestVersion;
+    delete sanitized.updateEnabled;
+    delete sanitized.showUpdateNotice;
+    delete sanitized.gracePeriodDays;
+    delete sanitized.noticeTitle;
+    delete sanitized.releaseNotes;
+    delete sanitized.officialSiteUrl;
+    delete sanitized.apkUrl;
+    delete sanitized.downloadUrl;
+    delete sanitized.adminCreds;
+    delete sanitized.password;
+    delete sanitized.pass;
+    delete sanitized.adminId;
+    delete sanitized.adminPassword;
+    delete sanitized.verificationCode;
+    delete sanitized.ownerText;
+    delete sanitized.copyrightText;
+    delete sanitized.remoteConfigUrl;
+
+    const savedMode = (() => {
+      try {
+        return localStorage.getItem(THEME_MODE_KEY);
+      } catch {
+        return null;
+      }
+    })();
+    const savedNetMode = (() => {
+      try {
+        return localStorage.getItem(NETWORK_MODE_KEY);
+      } catch {
+        return null;
+      }
+    })();
+    return normalizeImportedConfig(sanitized, savedMode, savedNetMode);
+  }
+
+  function getDefaultRemoteConfigUrl() {
+    const siteCfg = (window.THRONEARZ_SITE_CONFIG && typeof window.THRONEARZ_SITE_CONFIG === 'object')
+      ? window.THRONEARZ_SITE_CONFIG
+      : {};
+    const fromSite = typeof siteCfg.remoteConfigUrl === 'string' ? siteCfg.remoteConfigUrl.trim() : '';
+    return fromSite || String(DEFAULT_REMOTE_CONFIG_URL || '').trim();
+  }
+
+  function loadRemoteSyncMeta() {
+    const fallback = {
+      hasOverride: false,
+      overrideUrl: '',
+      lastSyncedAt: null,
+      lastStatus: 'idle',
+      lastMessage: '',
+      lastSyncedUrl: ''
+    };
+    try {
+      const raw = localStorage.getItem(REMOTE_SYNC_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+      return {
+        hasOverride: Boolean(parsed.hasOverride),
+        overrideUrl: typeof parsed.overrideUrl === 'string' ? parsed.overrideUrl.trim() : '',
+        lastSyncedAt: Number.isFinite(Number(parsed.lastSyncedAt)) ? Number(parsed.lastSyncedAt) : null,
+        lastStatus: parsed.lastStatus === 'success' || parsed.lastStatus === 'error' ? parsed.lastStatus : 'idle',
+        lastMessage: typeof parsed.lastMessage === 'string' ? parsed.lastMessage : '',
+        lastSyncedUrl: typeof parsed.lastSyncedUrl === 'string' ? parsed.lastSyncedUrl : ''
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveRemoteSyncMeta(patch) {
+    const next = {
+      ...loadRemoteSyncMeta(),
+      ...(patch || {})
+    };
+    try {
+      localStorage.setItem(REMOTE_SYNC_KEY, JSON.stringify(next));
+      return next;
+    } catch {
+      return next;
+    }
+  }
+
+  function resolveRemoteConfigUrl() {
+    const meta = loadRemoteSyncMeta();
+    if (meta.hasOverride) {
+      return (meta.overrideUrl || '').trim();
+    }
+    return getDefaultRemoteConfigUrl();
+  }
+
+  function isValidRemoteConfigUrl(raw) {
+    const val = String(raw || '').trim();
+    if (!val) return false;
+    if (/^(javascript|data|vbscript):/i.test(val)) return false;
+    try {
+      const parsed = new URL(val, window.location.href);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+
+  function formatSyncTimestamp(ts) {
+    if (!ts || !Number.isFinite(ts)) return '';
+    try {
+      return new Date(ts).toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch {
+      return new Date(ts).toISOString();
+    }
+  }
+
+  function renderRemoteSyncStatusUI() {
+    const statusEl = document.getElementById('cfgRemoteSyncStatus');
+    if (!statusEl) return;
+    const meta = loadRemoteSyncMeta();
+    const activeUrl = resolveRemoteConfigUrl();
+    const timeLabel = meta.lastSyncedAt ? formatSyncTimestamp(meta.lastSyncedAt) : '';
+
+    statusEl.classList.remove('text-emerald-600', 'text-rose-600');
+    if (meta.lastStatus === 'success') {
+      statusEl.classList.add('text-emerald-600');
+      statusEl.style.color = '';
+      statusEl.textContent = timeLabel
+        ? `Last synced: ${timeLabel}${meta.lastMessage ? ` — ${meta.lastMessage}` : ''}`
+        : (meta.lastMessage || 'Synced live config successfully.');
+      return;
+    }
+
+    if (meta.lastStatus === 'error') {
+      statusEl.classList.add('text-rose-600');
+      statusEl.style.color = '';
+      const suffix = timeLabel ? ` (last good sync: ${timeLabel})` : '';
+      statusEl.textContent = `${meta.lastMessage || 'Sync failed — using cached config.'}${suffix}`;
+      return;
+    }
+
+    statusEl.style.color = 'var(--color-muted)';
+    if (!activeUrl) {
+      statusEl.textContent = 'Not configured — using local config.';
+    } else if (timeLabel) {
+      statusEl.textContent = `Ready • Last synced: ${timeLabel}`;
+    } else {
+      statusEl.textContent = 'Configured — auto-sync runs on startup when online.';
+    }
+  }
+
+  async function syncRemoteConfig({ manual = false, urlOverride = null, minIntervalMs = 0 } = {}) {
+    if (pendingRemoteConfigSync) return pendingRemoteConfigSync;
+
+    if (!manual && minIntervalMs > 0 && lastRemoteSyncAttemptAt > 0 && (Date.now() - lastRemoteSyncAttemptAt) < minIntervalMs) {
+      return { ok: false, reason: 'throttled' };
+    }
+
+    const targetUrl = typeof urlOverride === 'string'
+      ? urlOverride.trim()
+      : resolveRemoteConfigUrl();
+
+    if (!targetUrl) {
+      if (manual) {
+        saveRemoteSyncMeta({
+          lastStatus: 'error',
+          lastMessage: 'No Remote Config URL configured.'
+        });
+        renderRemoteSyncStatusUI();
+        showToast('Enter a Remote Config JSON URL first.', 'error');
+      }
+      return { ok: false, reason: 'empty_url' };
+    }
+
+    if (!isValidRemoteConfigUrl(targetUrl)) {
+      if (manual) {
+        saveRemoteSyncMeta({
+          lastStatus: 'error',
+          lastMessage: 'Invalid URL. Use an https:// or http:// JSON URL.'
+        });
+        renderRemoteSyncStatusUI();
+        showToast('Invalid Remote Config URL.', 'error');
+      }
+      return { ok: false, reason: 'invalid_url' };
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      config = loadConfig();
+      if (manual) {
+        saveRemoteSyncMeta({
+          lastStatus: 'error',
+          lastMessage: 'Offline — kept cached config safely.'
+        });
+        renderRemoteSyncStatusUI();
+        showToast('Device is offline. Using cached config.', 'info');
+      }
+      return { ok: false, reason: 'offline' };
+    }
+
+    lastRemoteSyncAttemptAt = Date.now();
+    pendingRemoteConfigSync = (async () => {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      let timer = null;
+      try {
+        const reqUrl = new URL(targetUrl, window.location.href);
+        reqUrl.searchParams.set('_ts', String(Date.now()));
+
+        const fetchPromise = fetch(reqUrl.toString(), {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller ? controller.signal : undefined
+        });
+
+        const timeoutPromise = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            try {
+              if (controller) controller.abort();
+            } catch {}
+            const timeoutErr = new Error('Remote config request timed out.');
+            timeoutErr.name = 'AbortError';
+            reject(timeoutErr);
+          }, REMOTE_CONFIG_TIMEOUT_MS);
+        });
+
+        const response = await Promise.race([fetchPromise, timeoutPromise]);
+        if (!response || !response.ok) {
+          throw new Error(`HTTP ${response ? response.status : 'error'}`);
+        }
+        const text = await response.text();
+        const trimmed = String(text || '').trim();
+        if (!trimmed || trimmed.startsWith('<')) {
+          throw new Error('Response is not JSON');
+        }
+        const parsed = JSON.parse(trimmed);
+        const nextConfig = extractValidatedRemoteConfig(parsed);
+
+        const prevVer = formatVersionLabel(config?.apkRelease?.latestVersion || '');
+        const nextVer = formatVersionLabel(nextConfig?.apkRelease?.latestVersion || '');
+        if (nextVer && nextVer !== prevVer) {
+          updateModalShownThisSession = false;
+          updateModalDismissedThisSession = false;
+          apkNoticeDismissed = false;
+        }
+
+        config = nextConfig;
+        saveConfig();
+        applyConfigToDOM();
+        if (isOfflineAllowed()) {
+          unlockOnlineGate();
+        } else {
+          verifyOnlineConnection({ silent: true });
+        }
+        remoteConfigSyncedThisSession = true;
+        syncAppUpdateModalAndLock({ allowStartupPopup: true });
+
+        saveRemoteSyncMeta({
+          lastSyncedAt: Date.now(),
+          lastStatus: 'success',
+          lastMessage: 'Applied live remote config.',
+          lastSyncedUrl: targetUrl
+        });
+        if (isAdminUnlocked) {
+          syncAdminDrawerInputs();
+        } else {
+          renderRemoteSyncStatusUI();
+        }
+        if (manual) {
+          showToast('Remote config synced and applied!', 'success');
+        }
+        return { ok: true };
+      } catch (err) {
+        // Immediately fall back to last saved localStorage config on fetch failure or 5s timeout
+        config = loadConfig();
+        applyConfigToDOM();
+        syncAppUpdateModalAndLock({ allowStartupPopup: startupSyncSettled });
+
+        const errMsg = err && err.name === 'AbortError'
+          ? 'Request timed out (5s) — using cached config.'
+          : `${err?.message || 'Fetch/JSON error'} — using cached config.`;
+        if (manual || loadRemoteSyncMeta().lastStatus !== 'idle') {
+          saveRemoteSyncMeta({
+            lastStatus: 'error',
+            lastMessage: errMsg
+          });
+        }
+        renderRemoteSyncStatusUI();
+        if (manual) {
+          showToast(`Sync failed: ${err?.message || 'Keeping cached config'}`, 'error');
+        }
+        return { ok: false, reason: 'fetch_or_parse_failed', error: errMsg };
+      } finally {
+        if (timer) clearTimeout(timer);
+        pendingRemoteConfigSync = null;
+      }
+    })();
+
+    return pendingRemoteConfigSync;
   }
 
   function loadConfig() {
@@ -438,63 +2204,7 @@
       }
 
       const parsed = JSON.parse(raw);
-      const resolvedMode =
-        parsed.themeMode === 'dark' || parsed.themeMode === 'light'
-          ? parsed.themeMode
-          : savedMode === 'dark' || savedMode === 'light'
-            ? savedMode
-            : isDarkHex(parsed.bgColor)
-              ? 'dark'
-              : 'light';
-
-      const resolvedNetworkMode =
-        parsed.networkMode === 'offline-allowed' || parsed.networkMode === 'online-only'
-          ? parsed.networkMode
-          : savedNetMode === 'offline-allowed' || savedNetMode === 'online-only'
-            ? savedNetMode
-            : 'online-only';
-
-      const merged = {
-        ...base,
-        ...parsed,
-        themeMode: resolvedMode,
-        networkMode: resolvedNetworkMode,
-        networkModeOverride: Boolean(parsed.networkModeOverride),
-        savedLightColors: {
-          ...LIGHT_PALETTE,
-          ...(parsed.savedLightColors || (!isDarkHex(parsed.bgColor) && parsed.bgColor ? {
-            bgColor: parsed.bgColor,
-            surfaceColor: parsed.surfaceColor || LIGHT_PALETTE.surfaceColor,
-            textColor: parsed.textColor || LIGHT_PALETTE.textColor
-          } : {}))
-        },
-        savedDarkColors: {
-          ...DARK_PALETTE,
-          ...(parsed.savedDarkColors || (isDarkHex(parsed.bgColor) && parsed.bgColor ? {
-            bgColor: parsed.bgColor,
-            surfaceColor: parsed.surfaceColor || DARK_PALETTE.surfaceColor,
-            textColor: parsed.textColor || DARK_PALETTE.textColor
-          } : {}))
-        },
-        enabledTools: {
-          ...base.enabledTools,
-          ...(parsed.enabledTools || {})
-        }
-      };
-
-      const activePalette = resolvedMode === 'dark' ? merged.savedDarkColors : merged.savedLightColors;
-      merged.bgColor = activePalette.bgColor;
-      merged.surfaceColor = activePalette.surfaceColor;
-      merged.textColor = activePalette.textColor;
-
-      if (merged.appName === LEGACY_APP_NAME) {
-        merged.appName = base.appName;
-      }
-      if (merged.footerText === LEGACY_FOOTER_TEXT || merged.footerText === 'Video to MP3 Audio') {
-        merged.footerText = base.footerText;
-      }
-
-      return merged;
+      return normalizeImportedConfig(parsed, savedMode, savedNetMode);
     } catch {
       return base;
     }
@@ -907,6 +2617,7 @@
     syncInstallButtonsUI();
     syncNetworkModeNative();
     syncNetworkModeUI();
+    renderPromoFromManager();
     renderToolsGrid();
     updateCategoryPills();
     syncThemeModeButtonsUI(isDark);
@@ -1119,39 +2830,35 @@
     });
   }
 
-  function renderToolsGrid() {
-    const grid = document.getElementById('toolsGrid');
-    const emptyState = document.getElementById('emptyToolsState');
-    const q = searchQuery.trim().toLowerCase();
+  function getOrderedToolsMeta() {
+    const map = new Map(DEFAULT_TOOLS_META.map((t) => [t.id, t]));
+    const order = reconcileToolOrder(config.toolOrder);
+    return order.map((id) => map.get(id)).filter(Boolean);
+  }
 
-    const visibleTools = DEFAULT_TOOLS_META.filter((t) => {
-      if (config.enabledTools[t.id] === false) return false;
-      if (activeCategory !== 'all' && t.category !== activeCategory) return false;
-      if (q && !t.title.toLowerCase().includes(q) && !t.desc.toLowerCase().includes(q) && !t.categoryLabel.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
+  function renderToolCardHtml(t, { isPinnedCard = false } = {}) {
+    const badge = config.toolBadges && config.toolBadges[t.id];
+    const badgeHtml = badge === 'New'
+      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-emerald-500/15 text-emerald-500">New</span>'
+      : badge === 'Popular'
+        ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wide bg-amber-500/15 text-amber-500">Popular</span>'
+        : '';
 
-    if (visibleTools.length === 0) {
-      grid.innerHTML = '';
-      emptyState.classList.remove('hidden');
-      return;
-    }
-
-    emptyState.classList.add('hidden');
-    grid.innerHTML = visibleTools.map((t) => `
-      <article class="app-surface tool-card p-5 flex flex-col justify-between gap-4" data-tool-id="${t.id}" tabindex="0" role="button">
-        <div class="space-y-3">
+    return `
+      <article class="app-surface tool-card ${isPinnedCard ? 'p-4' : 'p-5'} flex flex-col justify-between gap-3.5" data-tool-id="${t.id}" tabindex="0" role="button">
+        <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style="background: ${t.color}1a; color: ${t.color};">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">${t.iconSvg}</svg>
             </div>
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: ${t.color}18; color: ${t.color};">${t.categoryLabel}</span>
+            <div class="flex items-center gap-1.5 flex-wrap justify-end">
+              ${badgeHtml}
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold" style="background: ${t.color}18; color: ${t.color};">${t.categoryLabel}</span>
+            </div>
           </div>
           <div>
-            <h3 class="text-base font-bold leading-snug">${t.title}</h3>
-            <p class="text-xs mt-1 leading-relaxed" style="color: var(--color-muted);">${t.desc}</p>
+            <h3 class="${isPinnedCard ? 'text-sm' : 'text-base'} font-bold leading-snug">${t.title}</h3>
+            <p class="text-xs mt-1 leading-relaxed ${isPinnedCard ? 'line-clamp-2' : ''}" style="color: var(--color-muted);">${t.desc}</p>
           </div>
         </div>
         <div class="flex items-center justify-between pt-2 border-t text-xs font-bold" style="border-color: var(--color-border); color: var(--color-primary);">
@@ -1161,9 +2868,12 @@
           </svg>
         </div>
       </article>
-    `).join('');
+    `;
+  }
 
-    grid.querySelectorAll('[data-tool-id]').forEach((card) => {
+  function bindToolCardsClick(containerEl) {
+    if (!containerEl) return;
+    containerEl.querySelectorAll('[data-tool-id]').forEach((card) => {
       const id = card.getAttribute('data-tool-id');
       card.addEventListener('click', () => openTool(id));
       card.addEventListener('keydown', (e) => {
@@ -1175,7 +2885,54 @@
     });
   }
 
+  function renderToolsGrid() {
+    const grid = document.getElementById('toolsGrid');
+    const emptyState = document.getElementById('emptyToolsState');
+    const pinnedSection = document.getElementById('pinnedToolsSection');
+    const pinnedGrid = document.getElementById('pinnedToolsGrid');
+    const q = searchQuery.trim().toLowerCase();
+
+    const orderedTools = getOrderedToolsMeta();
+    const visibleTools = orderedTools.filter((t) => {
+      if (config.enabledTools[t.id] === false) return false;
+      if (activeCategory !== 'all' && t.category !== activeCategory) return false;
+      if (q && !t.title.toLowerCase().includes(q) && !t.desc.toLowerCase().includes(q) && !t.categoryLabel.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (pinnedSection && pinnedGrid) {
+      const pinnedIds = Array.isArray(config.pinnedTools) ? config.pinnedTools : [];
+      const pinnedList = pinnedIds
+        .map((id) => visibleTools.find((t) => t.id === id))
+        .filter(Boolean);
+      if (pinnedList.length > 0 && activeCategory === 'all' && !q) {
+        pinnedSection.classList.remove('hidden');
+        pinnedGrid.innerHTML = pinnedList.map((t) => renderToolCardHtml(t, { isPinnedCard: true })).join('');
+        bindToolCardsClick(pinnedGrid);
+      } else {
+        pinnedGrid.innerHTML = '';
+        pinnedSection.classList.add('hidden');
+      }
+    }
+
+    if (visibleTools.length === 0) {
+      grid.innerHTML = '';
+      emptyState.classList.remove('hidden');
+      return;
+    }
+
+    emptyState.classList.add('hidden');
+    grid.innerHTML = visibleTools.map((t) => renderToolCardHtml(t)).join('');
+    bindToolCardsClick(grid);
+  }
+
   async function openTool(toolId) {
+    if (isUpdateHardLocked) {
+      syncAppUpdateModalAndLock({ allowStartupPopup: true });
+      return;
+    }
     if (!isOfflineAllowed()) {
       const ok = await verifyOnlineConnection();
       if (!ok) return;
@@ -1218,20 +2975,8 @@
     document.getElementById('toolWorkspaceView').classList.add('hidden');
     document.getElementById('homeView').classList.remove('hidden');
     document.getElementById('toolWorkspaceBody').innerHTML = '';
-
-    const adBanner = document.getElementById('remoteAdBanner');
-    if (adBanner) {
-      if (currentAdState.enabled === false) {
-        adBanner.classList.add('hidden');
-      } else if (remoteAdLoadedOnce || !pendingAdFetch) {
-        adBanner.classList.remove('hidden');
-        const adVideo = document.getElementById('remoteAdVideo');
-        if (currentAdState.type === 'video' && adVideo && !adVideo.classList.contains('hidden')) {
-          adVideo.play().catch(() => {});
-        }
-      }
-    }
-    loadRemoteAdConfig();
+    syncApkUpdateNoticeUI();
+    renderPromoFromManager();
   }
 
   // --- Admin Modal & Live Customizer ---
@@ -1265,6 +3010,7 @@
 
   function closeAdminDrawer() {
     document.getElementById('adminDrawerBackdrop').classList.add('hidden');
+    syncAppUpdateModalAndLock({ allowStartupPopup: false });
   }
 
   function logoutAdmin() {
@@ -1281,6 +3027,144 @@
     showToast('Admin logged out & customizer locked.', 'info');
   }
 
+  function syncPromoAdminFields() {
+    const promo = config.promoManager || DEFAULT_CONFIG.promoManager;
+    const banners = Array.isArray(promo.banners) && promo.banners.length ? promo.banners : [{ ...DEFAULT_PROMO_BANNER }];
+    if (adminSelectedBannerIdx >= banners.length) adminSelectedBannerIdx = banners.length - 1;
+    if (adminSelectedBannerIdx < 0) adminSelectedBannerIdx = 0;
+
+    const visCb = document.getElementById('cfgBannerVisible');
+    const customCb = document.getElementById('cfgBannerUseCustom');
+    const rotInput = document.getElementById('cfgBannerRotateSec');
+    const selectEl = document.getElementById('cfgBannerSelect');
+    const delBtn = document.getElementById('cfgBannerDeleteBtn');
+
+    if (visCb) visCb.checked = promo.visible !== false;
+    if (customCb) customCb.checked = Boolean(promo.useCustomBanners);
+    if (rotInput) rotInput.value = String(promo.rotateIntervalSec ?? 6);
+    if (selectEl) {
+      selectEl.innerHTML = banners.map((b, i) => (
+        `<option value="${i}">Banner ${i + 1}: ${escapeHtml((b.title || 'Untitled').slice(0, 28))}</option>`
+      )).join('');
+      selectEl.value = String(adminSelectedBannerIdx);
+    }
+    if (delBtn) delBtn.disabled = banners.length <= 1;
+
+    const cur = banners[adminSelectedBannerIdx] || banners[0];
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val || '';
+    };
+    setVal('cfgBannerBadge', cur.badge);
+    setVal('cfgBannerTitle', cur.title);
+    setVal('cfgBannerSubtitle', cur.subtitle);
+    setVal('cfgBannerImageUrl', cur.imageUrl);
+    setVal('cfgBannerButtonText', cur.buttonText);
+    setVal('cfgBannerTargetUrl', cur.targetUrl);
+  }
+
+  function renderAdminToolsList() {
+    const listEl = document.getElementById('cfgToolsToggleList');
+    if (!listEl) return;
+    const ordered = getOrderedToolsMeta();
+    const pinned = Array.isArray(config.pinnedTools) ? config.pinnedTools : [];
+
+    listEl.innerHTML = ordered.map((t, idx) => {
+      const checked = config.enabledTools[t.id] !== false;
+      const isPinned = pinned.includes(t.id);
+      const badge = (config.toolBadges && config.toolBadges[t.id]) || '';
+      return `
+        <div class="p-2.5 rounded-xl border space-y-2" style="border-color: var(--color-border); background-color: var(--color-bg);">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer">
+              <input type="checkbox" data-toggle-tool="${t.id}" ${checked ? 'checked' : ''} class="w-4 h-4 accent-indigo-600 rounded shrink-0" />
+              <span class="text-xs font-bold truncate">${escapeHtml(t.title)}</span>
+            </label>
+            <button type="button" data-pin-tool="${t.id}" title="${isPinned ? 'Unpin Quick Tool' : 'Pin to Quick Access (max 4)'}" aria-label="Pin ${escapeHtml(t.title)}" class="px-2 py-1 rounded-lg border text-xs font-extrabold transition shrink-0" style="border-color: var(--color-border); ${isPinned ? 'background-color: var(--color-primary); color: #ffffff; border-color: var(--color-primary);' : 'background-color: var(--color-surface); color: var(--color-muted);'}">&#9733;</button>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <select data-badge-tool="${t.id}" aria-label="Badge for ${escapeHtml(t.title)}" class="app-input px-2 py-1 text-[11px] font-semibold">
+              <option value="" ${badge === '' ? 'selected' : ''}>Badge: None</option>
+              <option value="New" ${badge === 'New' ? 'selected' : ''}>Badge: New</option>
+              <option value="Popular" ${badge === 'Popular' ? 'selected' : ''}>Badge: Popular</option>
+            </select>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-move-tool="${t.id}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Move up" class="px-2 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-35" style="border-color: var(--color-border); background-color: var(--color-surface);">&uarr;</button>
+              <button type="button" data-move-tool="${t.id}" data-dir="1" ${idx === ordered.length - 1 ? 'disabled' : ''} aria-label="Move down" class="px-2 py-1 rounded-lg border text-[11px] font-bold disabled:opacity-35" style="border-color: var(--color-border); background-color: var(--color-surface);">&darr;</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('[data-toggle-tool]').forEach((cb) => {
+      cb.addEventListener('change', (e) => {
+        if (!isAdminUnlocked) return;
+        const id = e.target.getAttribute('data-toggle-tool');
+        config.enabledTools[id] = e.target.checked;
+        saveConfig();
+        renderToolsGrid();
+      });
+    });
+
+    listEl.querySelectorAll('[data-pin-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!isAdminUnlocked) return;
+        const id = btn.getAttribute('data-pin-tool');
+        const next = Array.isArray(config.pinnedTools) ? [...config.pinnedTools] : [];
+        const existingIdx = next.indexOf(id);
+        if (existingIdx !== -1) {
+          next.splice(existingIdx, 1);
+        } else {
+          if (next.length >= 4) {
+            showToast('Maximum 4 Quick Pin tools allowed. Unpin one first.', 'info');
+            return;
+          }
+          next.push(id);
+        }
+        config.pinnedTools = next;
+        saveConfig();
+        renderToolsGrid();
+        renderAdminToolsList();
+      });
+    });
+
+    listEl.querySelectorAll('[data-badge-tool]').forEach((sel) => {
+      sel.addEventListener('change', (e) => {
+        if (!isAdminUnlocked) return;
+        const id = e.target.getAttribute('data-badge-tool');
+        const val = e.target.value;
+        config.toolBadges = config.toolBadges || {};
+        if (val === 'New' || val === 'Popular') {
+          config.toolBadges[id] = val;
+        } else {
+          delete config.toolBadges[id];
+        }
+        saveConfig();
+        renderToolsGrid();
+      });
+    });
+
+    listEl.querySelectorAll('[data-move-tool]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!isAdminUnlocked) return;
+        const id = btn.getAttribute('data-move-tool');
+        const dir = Number(btn.getAttribute('data-dir'));
+        const order = reconcileToolOrder(config.toolOrder);
+        const i = order.indexOf(id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= order.length) return;
+        const tmp = order[i];
+        order[i] = order[j];
+        order[j] = tmp;
+        config.toolOrder = order;
+        saveConfig();
+        renderToolsGrid();
+        renderAdminToolsList();
+      });
+    });
+  }
+
   function syncAdminDrawerInputs() {
     document.getElementById('cfgAppName').value = config.appName;
     document.getElementById('cfgTagline').value = config.tagline;
@@ -1289,6 +3173,27 @@
     document.getElementById('cfgFooterText').value = config.footerText;
     const apkUrlInput = document.getElementById('cfgAndroidApkUrl');
     if (apkUrlInput) apkUrlInput.value = resolveAndroidApkUrl();
+
+    const rel = config.apkRelease || DEFAULT_CONFIG.apkRelease;
+    const updateEnabledEl = document.getElementById('cfgApkUpdateEnabled');
+    const showNoticeEl = document.getElementById('cfgShowUpdateNotice');
+    const officialUrlInput = document.getElementById('cfgApkOfficialSiteUrl');
+    const verInput = document.getElementById('cfgApkVersion');
+    const graceInput = document.getElementById('cfgApkGraceDays');
+    const noticeTitleInput = document.getElementById('cfgApkNoticeTitle');
+    const notesInput = document.getElementById('cfgApkNotes');
+    const testVerInput = document.getElementById('cfgTestInstalledVersion');
+
+    if (updateEnabledEl) updateEnabledEl.checked = Boolean(rel.updateEnabled);
+    if (showNoticeEl) showNoticeEl.checked = Boolean(rel.showUpdateNotice);
+    if (officialUrlInput) officialUrlInput.value = rel.officialSiteUrl || DEFAULT_OFFICIAL_SITE_URL;
+    if (verInput) verInput.value = rel.latestVersion || rel.versionLabel || '';
+    if (graceInput) graceInput.value = String(rel.gracePeriodDays ?? 5);
+    if (noticeTitleInput) noticeTitleInput.value = rel.noticeTitle || '';
+    if (notesInput) notesInput.value = rel.releaseNotes || '';
+    if (testVerInput) testVerInput.value = loadInstalledVersionOverride();
+    syncAdminUpdateStatusUI();
+
     document.getElementById('cfgLogoUrl').value = config.logoUrl.startsWith('data:') ? '' : config.logoUrl;
     document.getElementById('cfgColorPrimary').value = config.primaryColor;
     document.getElementById('cfgColorSecondary').value = config.secondaryColor;
@@ -1301,6 +3206,7 @@
     document.getElementById('cfgShadowLevel').value = config.shadowLevel;
     syncThemeModeButtonsUI(config.themeMode === 'dark');
     syncNetworkModeUI();
+    syncPromoAdminFields();
 
     adminCreds = loadAdminCredentials();
     const newIdInput = document.getElementById('cfgAdminNewId');
@@ -1324,26 +3230,11 @@
     }
     showWebAiFeedback('');
 
-    const listEl = document.getElementById('cfgToolsToggleList');
-    listEl.innerHTML = DEFAULT_TOOLS_META.map((t) => {
-      const checked = config.enabledTools[t.id] !== false;
-      return `
-        <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border cursor-pointer" style="border-color: var(--color-border);">
-          <span class="text-xs font-semibold">${t.title}</span>
-          <input type="checkbox" data-toggle-tool="${t.id}" ${checked ? 'checked' : ''} class="w-4 h-4 accent-indigo-600 rounded" />
-        </label>
-      `;
-    }).join('');
+    const remoteUrlInput = document.getElementById('cfgRemoteConfigUrl');
+    if (remoteUrlInput) remoteUrlInput.value = resolveRemoteConfigUrl();
+    renderRemoteSyncStatusUI();
 
-    listEl.querySelectorAll('[data-toggle-tool]').forEach((cb) => {
-      cb.addEventListener('change', (e) => {
-        if (!isAdminUnlocked) return;
-        const id = e.target.getAttribute('data-toggle-tool');
-        config.enabledTools[id] = e.target.checked;
-        saveConfig();
-        renderToolsGrid();
-      });
-    });
+    renderAdminToolsList();
   }
 
   function bindAdminEvents() {
@@ -1537,6 +3428,329 @@
         syncInstallButtonsUI();
       });
     }
+
+    const bindApkRelField = (elId, key, kind = 'text') => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener(kind === 'bool' ? 'change' : 'input', (e) => {
+        if (!isAdminUnlocked) return;
+        config.apkRelease = config.apkRelease || { ...DEFAULT_CONFIG.apkRelease };
+        if (kind === 'bool') {
+          config.apkRelease[key] = Boolean(e.target.checked);
+          if (e.target.checked) apkNoticeDismissed = false;
+        } else if (kind === 'num') {
+          const parsedNum = Number(e.target.value);
+          config.apkRelease[key] = Number.isFinite(parsedNum) && parsedNum >= 0
+            ? Math.min(365, Math.floor(parsedNum))
+            : 0;
+        } else {
+          config.apkRelease[key] = e.target.value;
+          if (key === 'latestVersion') {
+            config.apkRelease.versionLabel = e.target.value;
+          }
+        }
+        saveConfig();
+        syncAppUpdateModalAndLock({ allowStartupPopup: false });
+      });
+    };
+    bindApkRelField('cfgApkUpdateEnabled', 'updateEnabled', 'bool');
+    bindApkRelField('cfgShowUpdateNotice', 'showUpdateNotice', 'bool');
+    bindApkRelField('cfgApkOfficialSiteUrl', 'officialSiteUrl');
+    bindApkRelField('cfgApkVersion', 'latestVersion');
+    bindApkRelField('cfgApkGraceDays', 'gracePeriodDays', 'num');
+    bindApkRelField('cfgApkNoticeTitle', 'noticeTitle');
+    bindApkRelField('cfgApkNotes', 'releaseNotes');
+
+    document.getElementById('cfgTestInstalledVersion')?.addEventListener('input', (e) => {
+      if (!isAdminUnlocked) return;
+      saveInstalledVersionOverride(e.target.value);
+      syncAppUpdateModalAndLock({ allowStartupPopup: false });
+    });
+
+    document.getElementById('cfgTestInstalledVersionClearBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      saveInstalledVersionOverride('');
+      const inputEl = document.getElementById('cfgTestInstalledVersion');
+      if (inputEl) inputEl.value = '';
+      syncAppUpdateModalAndLock({ allowStartupPopup: false });
+      showToast('Cleared test version override.', 'info');
+    });
+
+    document.getElementById('apkNoticeDismissBtn')?.addEventListener('click', () => {
+      if (isUpdateHardLocked) return;
+      apkNoticeDismissed = true;
+      syncApkUpdateNoticeUI();
+    });
+
+    ensureAppUpdateModalMounted();
+
+    [
+      'apkNoticeDownloadBtn',
+      'apkNoticeRetryBtn'
+    ].forEach((btnId) => {
+      document.getElementById(btnId)?.addEventListener('click', () => {
+        startApkDirectUpdate();
+      });
+    });
+
+    [
+      'apkNoticeOfficialBtn',
+      'apkNoticeFallbackSiteLink'
+    ].forEach((linkId) => {
+      document.getElementById(linkId)?.addEventListener('click', (e) => {
+        openExternalSiteUrl(resolveOfficialSiteUrl(), e);
+      });
+    });
+
+    const bindPromoToggle = (elId, key, isNum = false) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener(isNum ? 'input' : 'change', (e) => {
+        if (!isAdminUnlocked) return;
+        config.promoManager = config.promoManager || structuredCloneCompat(DEFAULT_CONFIG.promoManager);
+        config.promoManager[key] = isNum
+          ? Math.max(0, Math.min(120, Number(e.target.value) || 0))
+          : Boolean(e.target.checked);
+        saveConfig();
+        renderPromoFromManager();
+      });
+    };
+    bindPromoToggle('cfgBannerVisible', 'visible', false);
+    bindPromoToggle('cfgBannerUseCustom', 'useCustomBanners', false);
+    bindPromoToggle('cfgBannerRotateSec', 'rotateIntervalSec', true);
+
+    document.getElementById('cfgBannerSelect')?.addEventListener('change', (e) => {
+      adminSelectedBannerIdx = Number(e.target.value) || 0;
+      promoSlideIndex = adminSelectedBannerIdx;
+      syncPromoAdminFields();
+      if (config.promoManager?.useCustomBanners) renderPromoFromManager();
+    });
+
+    document.getElementById('cfgBannerAddBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      config.promoManager = config.promoManager || structuredCloneCompat(DEFAULT_CONFIG.promoManager);
+      config.promoManager.banners = config.promoManager.banners || [];
+      config.promoManager.banners.push({
+        badge: 'Promo',
+        title: `New Promo Banner ${config.promoManager.banners.length + 1}`,
+        subtitle: 'Custom promotional highlight for visitors',
+        imageUrl: '',
+        buttonText: 'Explore',
+        targetUrl: 'https://example.com'
+      });
+      adminSelectedBannerIdx = config.promoManager.banners.length - 1;
+      promoSlideIndex = adminSelectedBannerIdx;
+      config.promoManager.useCustomBanners = true;
+      saveConfig();
+      syncPromoAdminFields();
+      renderPromoFromManager();
+      showToast('Added new promo banner.', 'success');
+    });
+
+    document.getElementById('cfgBannerDeleteBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      const banners = config.promoManager?.banners;
+      if (!banners || banners.length <= 1) {
+        showToast('At least one banner slot is required.', 'info');
+        return;
+      }
+      banners.splice(adminSelectedBannerIdx, 1);
+      adminSelectedBannerIdx = Math.max(0, adminSelectedBannerIdx - 1);
+      promoSlideIndex = adminSelectedBannerIdx;
+      saveConfig();
+      syncPromoAdminFields();
+      renderPromoFromManager();
+      showToast('Banner deleted.', 'info');
+    });
+
+    const bindBannerField = (elId, key) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        if (!isAdminUnlocked) return;
+        config.promoManager = config.promoManager || structuredCloneCompat(DEFAULT_CONFIG.promoManager);
+        if (!config.promoManager.banners?.length) config.promoManager.banners = [{ ...DEFAULT_PROMO_BANNER }];
+        const target = config.promoManager.banners[adminSelectedBannerIdx] || config.promoManager.banners[0];
+        target[key] = e.target.value;
+        if (key === 'title') {
+          const selOpt = document.getElementById('cfgBannerSelect')?.options?.[adminSelectedBannerIdx];
+          if (selOpt) selOpt.textContent = `Banner ${adminSelectedBannerIdx + 1}: ${(e.target.value || 'Untitled').slice(0, 28)}`;
+        }
+        saveConfig();
+        if (config.promoManager.useCustomBanners) {
+          promoSlideIndex = adminSelectedBannerIdx;
+          renderPromoFromManager();
+        }
+      });
+    };
+    bindBannerField('cfgBannerBadge', 'badge');
+    bindBannerField('cfgBannerTitle', 'title');
+    bindBannerField('cfgBannerSubtitle', 'subtitle');
+    bindBannerField('cfgBannerImageUrl', 'imageUrl');
+    bindBannerField('cfgBannerButtonText', 'buttonText');
+    bindBannerField('cfgBannerTargetUrl', 'targetUrl');
+
+    document.getElementById('cfgToolsResetOrderBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      config.toolOrder = [...DEFAULT_TOOL_ORDER];
+      saveConfig();
+      renderToolsGrid();
+      renderAdminToolsList();
+      showToast('Tool display order reset.', 'info');
+    });
+
+    document.getElementById('cfgExportJsonBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      const exportPayload = {
+        schema: 'thronearz-config-v2',
+        exportedAt: new Date().toISOString(),
+        config: structuredCloneCompat(config)
+      };
+      const jsonText = JSON.stringify(exportPayload, null, 2);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const fileName = `thronearz-config-${new Date().toISOString().slice(0, 10)}.json`;
+      if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          const res = String(reader.result || '');
+          const b64 = res.includes(',') ? res.split(',')[1] : res;
+          window.AndroidBridge.saveFile(b64, fileName, 'application/json');
+        };
+        reader.readAsDataURL(blob);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+          a.remove();
+          URL.revokeObjectURL(url);
+        }, 1000);
+        showToast('Exported config JSON.', 'success');
+      }
+    });
+
+    document.getElementById('cfgImportJsonBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      document.getElementById('cfgImportJsonInput')?.click();
+    });
+
+    document.getElementById('cfgImportJsonInput')?.addEventListener('change', async (e) => {
+      if (!isAdminUnlocked) return;
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const rawConfig = parsed && typeof parsed === 'object' && parsed.config && typeof parsed.config === 'object'
+          ? parsed.config
+          : parsed;
+        if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
+          throw new Error('Invalid config JSON structure.');
+        }
+        delete rawConfig.adminCreds;
+        delete rawConfig.password;
+        delete rawConfig.pass;
+        config = normalizeImportedConfig(rawConfig);
+        saveConfig();
+        applyConfigToDOM();
+        syncAdminDrawerInputs();
+        showToast('Imported config JSON successfully.', 'success');
+      } catch (err) {
+        showToast(`Import failed: ${err?.message || 'Invalid JSON file'}`, 'error');
+      }
+    });
+
+    document.getElementById('cfgSaveRemoteUrlBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      const input = document.getElementById('cfgRemoteConfigUrl');
+      const nextUrl = (input?.value || '').trim();
+      if (nextUrl && !isValidRemoteConfigUrl(nextUrl)) {
+        saveRemoteSyncMeta({
+          lastStatus: 'error',
+          lastMessage: 'Invalid URL. Enter an https:// or http:// URL.'
+        });
+        renderRemoteSyncStatusUI();
+        showToast('Enter a valid https:// or http:// config URL.', 'error');
+        input?.focus();
+        return;
+      }
+      saveRemoteSyncMeta({
+        hasOverride: true,
+        overrideUrl: nextUrl,
+        lastStatus: 'idle',
+        lastMessage: ''
+      });
+      renderRemoteSyncStatusUI();
+      showToast(nextUrl ? 'Remote config URL saved.' : 'Remote config URL cleared.', 'success');
+    });
+
+    document.getElementById('cfgResetRemoteUrlBtn')?.addEventListener('click', () => {
+      if (!isAdminUnlocked) return;
+      saveRemoteSyncMeta({
+        hasOverride: false,
+        overrideUrl: '',
+        lastStatus: 'idle',
+        lastMessage: ''
+      });
+      const defUrl = getDefaultRemoteConfigUrl();
+      const input = document.getElementById('cfgRemoteConfigUrl');
+      if (input) input.value = defUrl;
+      renderRemoteSyncStatusUI();
+      showToast(defUrl ? 'Restored default remote config URL.' : 'Cleared custom remote URL.', 'info');
+    });
+
+    const triggerManualRemoteSyncFromAdmin = async (btnEl) => {
+      if (!isAdminUnlocked) return;
+      const input = document.getElementById('cfgRemoteConfigUrl');
+      const typedUrl = (input?.value || '').trim();
+      const currentResolved = resolveRemoteConfigUrl();
+
+      if (typedUrl && !isValidRemoteConfigUrl(typedUrl)) {
+        saveRemoteSyncMeta({
+          lastStatus: 'error',
+          lastMessage: 'Invalid URL. Enter an https:// or http:// URL.'
+        });
+        renderRemoteSyncStatusUI();
+        showToast('Enter a valid https:// or http:// config URL.', 'error');
+        input?.focus();
+        return;
+      }
+
+      if (typedUrl !== currentResolved) {
+        saveRemoteSyncMeta({
+          hasOverride: true,
+          overrideUrl: typedUrl
+        });
+      }
+
+      const prevLabel = btnEl ? btnEl.textContent : 'Sync Now';
+      if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = 'Syncing...';
+      }
+      try {
+        await syncRemoteConfig({ manual: true, urlOverride: typedUrl });
+      } finally {
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = prevLabel || 'Sync Now';
+        }
+      }
+    };
+
+    document.getElementById('cfgSyncNowBtn')?.addEventListener('click', () => {
+      triggerManualRemoteSyncFromAdmin(document.getElementById('cfgSyncNowBtn'));
+    });
+
+    document.getElementById('cfgApkSyncNowBtn')?.addEventListener('click', () => {
+      triggerManualRemoteSyncFromAdmin(document.getElementById('cfgApkSyncNowBtn'));
+    });
+
     liveBind('cfgLogoUrl', 'logoUrl');
     liveBind('cfgColorPrimary', 'primaryColor');
     liveBind('cfgColorSecondary', 'secondaryColor');
@@ -1620,8 +3834,14 @@
     document.getElementById('cfgResetBtn').addEventListener('click', () => {
       if (!isAdminUnlocked) return;
       config = structuredCloneCompat(DEFAULT_CONFIG);
+      apkNoticeDismissed = false;
+      adminSelectedBannerIdx = 0;
+      promoSlideIndex = 0;
       saveConfig();
       saveWebAiConfig({ endpoint: '', apiKey: '', model: '' });
+      saveRemoteSyncMeta({ hasOverride: false, overrideUrl: '', lastStatus: 'idle', lastMessage: '' });
+      saveInstalledVersionOverride('');
+      saveUpdateGraceMap({});
       applyConfigToDOM();
       syncAdminDrawerInputs();
       verifyOnlineConnection({ silent: true });
@@ -1771,13 +3991,16 @@
   function unlockOnlineGate() {
     isOnlineVerified = true;
     isOfflineLocked = false;
-    setAppRegionsLocked(false);
+    setAppRegionsLocked(isUpdateHardLocked);
 
     const overlay = document.getElementById('offlineGateOverlay');
     if (overlay) overlay.classList.add('hidden');
 
     if (navigator.onLine) {
       loadRemoteAdConfig();
+    }
+    if (startupSyncSettled) {
+      syncAppUpdateModalAndLock({ allowStartupPopup: true });
     }
   }
 
@@ -1889,6 +4112,92 @@
     if (fallbackEl) fallbackEl.classList.remove('hidden');
   }
 
+  function clearPromoRotationTimer() {
+    if (promoRotateTimer) {
+      clearInterval(promoRotateTimer);
+      promoRotateTimer = null;
+    }
+  }
+
+  function renderPromoNavControls(totalBanners) {
+    const navBar = document.getElementById('promoNavBar');
+    const dotsEl = document.getElementById('promoDots');
+    if (!navBar || !dotsEl) return;
+
+    if (totalBanners <= 1) {
+      navBar.classList.add('hidden');
+      dotsEl.innerHTML = '';
+      return;
+    }
+
+    navBar.classList.remove('hidden');
+    dotsEl.innerHTML = Array.from({ length: totalBanners }, (_, idx) => {
+      const active = idx === promoSlideIndex;
+      return `<button type="button" data-promo-dot="${idx}" aria-label="Show banner ${idx + 1}" class="h-2 rounded-full transition-all" style="width: ${active ? '18px' : '8px'}; background-color: ${active ? 'var(--color-primary)' : 'var(--color-border)'};"></button>`;
+    }).join('');
+
+    dotsEl.querySelectorAll('[data-promo-dot]').forEach((dot) => {
+      dot.addEventListener('click', (e) => {
+        e.stopPropagation();
+        promoSlideIndex = Number(dot.getAttribute('data-promo-dot')) || 0;
+        renderPromoFromManager();
+      });
+    });
+  }
+
+  function renderPromoFromManager() {
+    bindRemoteAdEvents();
+    clearPromoRotationTimer();
+    const promo = config.promoManager || DEFAULT_CONFIG.promoManager;
+    const bannerEl = document.getElementById('remoteAdBanner');
+
+    if (promo.visible === false) {
+      if (bannerEl) bannerEl.classList.add('hidden');
+      const adVideo = document.getElementById('remoteAdVideo');
+      if (adVideo && !adVideo.paused) {
+        try { adVideo.pause(); } catch {}
+      }
+      renderPromoNavControls(0);
+      return;
+    }
+
+    if (promo.useCustomBanners && Array.isArray(promo.banners) && promo.banners.length > 0) {
+      if (promoSlideIndex >= promo.banners.length) promoSlideIndex = 0;
+      const b = promo.banners[promoSlideIndex] || promo.banners[0];
+      renderRemoteAd({
+        enabled: true,
+        type: 'image',
+        imageUrl: b.imageUrl || FALLBACK_AD.imageUrl,
+        fallbackImage: FALLBACK_AD.fallbackImage,
+        videoUrl: '',
+        posterUrl: '',
+        title: b.title || FALLBACK_AD.title,
+        subtitle: b.subtitle ?? '',
+        buttonText: b.buttonText || 'Learn More',
+        targetUrl: sanitizeExternalAdUrl(b.targetUrl),
+        badge: b.badge || 'Sponsored'
+      });
+      renderPromoNavControls(promo.banners.length);
+
+      const sec = Number(promo.rotateIntervalSec);
+      if (promo.banners.length > 1 && Number.isFinite(sec) && sec > 0) {
+        promoRotateTimer = setInterval(() => {
+          if (activeToolId || document.hidden) return;
+          promoSlideIndex = (promoSlideIndex + 1) % promo.banners.length;
+          renderPromoFromManager();
+        }, sec * 1000);
+      }
+      return;
+    }
+
+    renderPromoNavControls(0);
+    if (remoteAdLoadedOnce) {
+      renderRemoteAd(currentAdState);
+    } else {
+      loadRemoteAdConfig();
+    }
+  }
+
   function renderRemoteAd(adData) {
     currentAdState = adData ? { ...FALLBACK_AD, ...adData } : { ...FALLBACK_AD };
     const bannerEl = document.getElementById('remoteAdBanner');
@@ -1902,12 +4211,13 @@
 
     if (!bannerEl) return;
 
-    if (currentAdState.enabled === false || activeToolId) {
+    const promoVisible = config.promoManager?.visible !== false;
+    if (!promoVisible || currentAdState.enabled === false || activeToolId) {
       bannerEl.classList.add('hidden');
       if (videoEl && !videoEl.paused) {
         try { videoEl.pause(); } catch {}
       }
-      if (currentAdState.enabled === false) return;
+      if (!promoVisible || currentAdState.enabled === false) return;
     } else {
       bannerEl.classList.remove('hidden');
     }
@@ -1999,6 +4309,28 @@
     const imgEl = document.getElementById('remoteAdImg');
     const videoEl = document.getElementById('remoteAdVideo');
     const ctaBtn = document.getElementById('remoteAdCtaBtn');
+    const prevBtn = document.getElementById('promoPrevBtn');
+    const nextBtn = document.getElementById('promoNextBtn');
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const banners = config.promoManager?.banners || [];
+        if (banners.length <= 1) return;
+        promoSlideIndex = (promoSlideIndex - 1 + banners.length) % banners.length;
+        renderPromoFromManager();
+      });
+    }
+
+    if (nextBtn) {
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const banners = config.promoManager?.banners || [];
+        if (banners.length <= 1) return;
+        promoSlideIndex = (promoSlideIndex + 1) % banners.length;
+        renderPromoFromManager();
+      });
+    }
 
     if (cardEl) {
       cardEl.addEventListener('click', () => {
@@ -2064,6 +4396,13 @@
 
   async function loadRemoteAdConfig() {
     bindRemoteAdEvents();
+    if (config.promoManager?.visible === false) {
+      document.getElementById('remoteAdBanner')?.classList.add('hidden');
+      return;
+    }
+    if (config.promoManager?.useCustomBanners) {
+      return;
+    }
     if (pendingAdFetch) return pendingAdFetch;
 
     pendingAdFetch = (async () => {
@@ -2090,10 +4429,12 @@
           throw new Error('Invalid ad.json payload');
         }
         remoteAdLoadedOnce = true;
-        renderRemoteAd(normalized);
+        if (!config.promoManager?.useCustomBanners) {
+          renderRemoteAd(normalized);
+        }
       } catch {
         // Only fall back to default MANSOORI VLOG ad if fetching ad.json fails completely
-        if (!remoteAdLoadedOnce) {
+        if (!remoteAdLoadedOnce && !config.promoManager?.useCustomBanners) {
           renderRemoteAd(FALLBACK_AD);
         }
       } finally {
@@ -2844,6 +5185,15 @@
     if (isOfflineLocked || (offlineGate && !offlineGate.classList.contains('hidden'))) {
       return 'exit';
     }
+    const updateModal = document.getElementById('appUpdateModal');
+    if (updateModal && !updateModal.classList.contains('hidden')) {
+      if (isUpdateHardLocked) {
+        return 'exit';
+      }
+      updateModalDismissedThisSession = true;
+      setAppUpdateModalVisible(false);
+      return 'handled';
+    }
     const historyPreview = document.getElementById('historyPreviewModal');
     if (historyPreview && !historyPreview.classList.contains('hidden')) {
       if (window.HistoryManager && typeof window.HistoryManager.closeHistoryPreview === 'function') {
@@ -2883,6 +5233,8 @@
     registerTool: (id, renderFn) => {
       toolHandlers[id] = renderFn;
     },
+    isAndroidAppRuntime,
+    isPdfWorkerDisabled: () => isAndroidAppRuntime(),
     requireOnline: () => verifyOnlineConnection(),
     isOnlineForAi,
     hasAiBackendReady,
@@ -2894,7 +5246,12 @@
     setupDropzone,
     downloadBlob,
     readFileAsArrayBuffer,
-    readFileAsDataURL
+    readFileAsDataURL,
+    startApkDirectUpdate,
+    resetApkUpdateDownloadState,
+    getApkUpdateDownloadState: () => ({ ...apkUpdateDownloadState }),
+    openOfficialSiteDownload: () => openExternalSiteUrl(resolveOfficialSiteUrl()),
+    syncRemoteConfigNow: (opts) => syncRemoteConfig({ manual: true, ...(opts || {}) })
   };
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -2965,6 +5322,12 @@
       verifyOnlineConnection({ showCheckingUI: true });
     });
 
+    const handleForegroundResync = () => {
+      verifyOnlineConnection({ silent: true });
+      loadRemoteAdConfig();
+      syncRemoteConfig({ manual: false, minIntervalMs: AUTO_REMOTE_SYNC_RESUME_THROTTLE_MS });
+    };
+
     window.addEventListener('offline', () => {
       if (isOfflineAllowed()) {
         unlockOnlineGate();
@@ -2974,24 +5337,42 @@
     });
     window.addEventListener('online', () => {
       verifyOnlineConnection({ showCheckingUI: true });
+      syncRemoteConfig({ manual: false, minIntervalMs: 3000 });
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) {
-        verifyOnlineConnection({ silent: true });
-        loadRemoteAdConfig();
+        handleForegroundResync();
       }
     });
-    window.addEventListener('focus', () => {
-      verifyOnlineConnection({ silent: true });
-      loadRemoteAdConfig();
-    });
+    document.addEventListener('resume', handleForegroundResync);
+    window.addEventListener('focus', handleForegroundResync);
+    window.onNativeAppResume = handleForegroundResync;
+    try {
+      const capApp = window.Capacitor?.Plugins?.App;
+      if (capApp && typeof capApp.addListener === 'function') {
+        capApp.addListener('appStateChange', (state) => {
+          if (state && state.isActive) {
+            handleForegroundResync();
+          }
+        });
+      }
+    } catch {}
     setInterval(() => {
       if (!document.hidden) verifyOnlineConnection({ silent: true });
     }, 15000);
+    setInterval(() => {
+      if (!document.hidden && navigator.onLine !== false) {
+        syncRemoteConfig({ manual: false, minIntervalMs: AUTO_REMOTE_SYNC_INTERVAL_MS });
+      }
+    }, AUTO_REMOTE_SYNC_INTERVAL_MS);
 
     bindAdminEvents();
     saveConfig();
     applyConfigToDOM();
+    syncRemoteConfig({ manual: false }).finally(() => {
+      startupSyncSettled = true;
+      syncAppUpdateModalAndLock({ allowStartupPopup: true });
+    });
     loadRemoteAdConfig();
     registerPwaServiceWorker();
 

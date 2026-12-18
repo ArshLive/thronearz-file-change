@@ -27,13 +27,19 @@ window.THRONEARZ_WEB_AI_CONFIG = {
 };
 
 /**
- * Site & Android APK Download Configuration
+ * Site & Android APK Download + Remote Config Sync Configuration
  * ---------------------------------------------------------------------------
- * Set `androidApkUrl` to your hosted Android APK file path or full HTTPS URL
- * (e.g. '/ThroneArz-File-Change.apk' or 'https://example.com/ThroneArz-File-Change.apk').
- * Leave empty ('') to hide the "Install ThroneArz File Change" download button.
+ * 1. `androidApkUrl`: Set to your hosted Android APK file path or full HTTPS URL
+ *    (e.g. '/ThroneArz-File-Change.apk' or 'https://example.com/ThroneArz-File-Change.apk').
+ *    Leave empty ('') to hide the "Install ThroneArz File Change" download button.
+ *
+ * 2. `remoteConfigUrl`: Default hosted config JSON URL used for automatic live sync
+ *    across both the website and Android APK. You can also override or reset this
+ *    URL anytime from Admin -> Export / Import Config JSON -> Live Remote Sync.
  */
 window.THRONEARZ_SITE_CONFIG = {
-  androidApkUrl: '/ThroneArz-File-Change.apk'
+  appVersion: 'v1.1.0',
+  officialSiteUrl: 'https://convert.unaux.com/',
+  androidApkUrl: '/ThroneArz-File-Change.apk',
+  remoteConfigUrl: 'https://raw.githubusercontent.com/ArshLive/thronearz-file-change/main/config.json'
 };
-
